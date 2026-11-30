@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
 import '../models/intervention_session.dart';
+import '../models/session_progress.dart';
 import '../widgets/common.dart';
 
 class ProgressScreen extends StatefulWidget {
@@ -14,6 +15,17 @@ class ProgressScreen extends StatefulWidget {
 class _ProgressScreenState extends State<ProgressScreen> {
   String? _planId, _goalId;
   bool _line = false;
+
+  List<InterventionSession> _sessionsFor(String? planId, String? goalId) =>
+      widget.state.sessions
+          .where((s) => s.planVersionId == planId && s.goalId == goalId)
+          .toList()
+        ..sort(
+          (a, b) => a.occurredOn.compareTo(b.occurredOn) == 0
+              ? a.id.compareTo(b.id)
+              : a.occurredOn.compareTo(b.occurredOn),
+        );
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.state,
@@ -24,19 +36,12 @@ class _ProgressScreenState extends State<ProgressScreen> {
           .map((g) => Map<String, dynamic>.from(g as Map))
           .toList();
       final goal = goals.where((g) => g['id'] == _goalId).firstOrNull;
-      final sessions =
-          widget.state.sessions
-              .where((s) => s.planVersionId == _planId && s.goalId == _goalId)
-              .toList()
-            ..sort(
-              (a, b) => a.occurredOn.compareTo(b.occurredOn) == 0
-                  ? a.id.compareTo(b.id)
-                  : a.occurredOn.compareTo(b.occurredOn),
-            );
+      final sessions = _sessionsFor(_planId, _goalId);
       final attendance = AttendanceSummary.fromSessions(sessions);
       final criterion = goal == null
           ? null
           : Map<String, dynamic>.from(goal['criterion'] as Map);
+      final entries = buildSessionProgress(sessions, criterion);
       return Scaffold(
         appBar: AppBar(title: const Text('رحلة التقدم')),
         body: ListView(
@@ -68,7 +73,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
               }),
             ),
             DropdownButtonFormField<String>(
-              key: ValueKey('progress-goal-$_planId'),
+              key: ValueKey('progress-goal-$_planId-$_goalId'),
               initialValue: _goalId,
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'الهدف العلاجي'),
@@ -86,13 +91,40 @@ class _ProgressScreenState extends State<ProgressScreen> {
                   .toList(),
               onChanged: (v) => setState(() => _goalId = v),
             ),
+            if (plan != null && goal == null) ...[
+              const SectionHeading(
+                'مستوى التقدم لكل هدف',
+                subtitle: 'اختاري هدفًا لعرض جلساته جلسةً بجلسة.',
+              ),
+              if (goals.isEmpty) const Text('لا توجد أهداف في هذه الخطة.'),
+              for (final g in goals)
+                _GoalOverviewCard(
+                  behavior: g['behavior'] as String,
+                  criterion: Map<String, dynamic>.from(g['criterion'] as Map),
+                  summary: summarizeGoalProgress(
+                    buildSessionProgress(
+                      _sessionsFor(_planId, g['id'] as String),
+                      Map<String, dynamic>.from(g['criterion'] as Map),
+                    ),
+                  ),
+                  onOpen: () => setState(() => _goalId = g['id'] as String),
+                ),
+            ],
             if (goal != null) ...[
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  onPressed: () => setState(() => _goalId = null),
+                  child: const Text('عرض كل أهداف الطالب'),
+                ),
+              ),
               SectionHeading(
                 'معيار الهدف: ${criterionLabelForProgress(criterion!)}',
               ),
               Text(
                 'الانتظام: ${attendance.completed} جلسة تمت من ${attendance.scheduled} مجدولة${attendance.percent == null ? '' : ' · ${attendance.percent!.toStringAsFixed(1)}٪'}. تُستبعد الملغاة من المقام، والغياب بلا درجة أداء.',
               ),
+              _GoalSummaryCard(summarizeGoalProgress(entries)),
               SwitchListTile(
                 title: const Text('عرض خطي بدل الأعمدة'),
                 value: _line,
@@ -106,20 +138,11 @@ class _ProgressScreenState extends State<ProgressScreen> {
                   criterion: criterion,
                   line: _line,
                 ),
-              const SectionHeading('بيانات الرسم القابلة للقراءة'),
-              for (final s in sessions)
-                Card(
-                  child: ListTile(
-                    title: Text(
-                      '${s.occurredOn} · ${sessionStatuses[s.status]}',
-                    ),
-                    subtitle: Text(
-                      s.accuracy == null
-                          ? 'لا توجد نتيجة أداء لهذه الجلسة'
-                          : '${s.correct} صحيحة من ${s.total} · دقة ${s.accuracy!.toStringAsFixed(1)}٪ · دعم ${supportLevels[s.support]}',
-                    ),
-                  ),
-                ),
+              const SectionHeading(
+                'الجلسات جلسةً بجلسة',
+                subtitle: 'أرقام الجلسات هنا هي نفس أرقام محور الرسم.',
+              ),
+              SessionProgressTimeline(entries: entries),
             ],
           ],
         ),
@@ -138,13 +161,7 @@ String criterionLabelForProgress(Map<String, dynamic> criterion) =>
       _ => 'راجعي معيار الهدف',
     };
 double? criterionPercent(Map<String, dynamic>? criterion) =>
-    switch (criterion?['type']) {
-      'percentage' => (criterion!['target'] as num).toDouble(),
-      'trials' =>
-        (criterion!['correct'] as num) / (criterion['total'] as num) * 100,
-      'consistency' => (criterion!['targetPercent'] as num).toDouble(),
-      _ => null,
-    };
+    targetPercentOf(criterion);
 
 class ProgressChart extends StatelessWidget {
   const ProgressChart({
@@ -287,4 +304,174 @@ class _ProgressPainter extends CustomPainter {
       old.target != target ||
       old.line != line ||
       old.color != color;
+}
+
+String _pct(double value) => value.toStringAsFixed(1);
+
+String _goalStateText(GoalProgressSummary summary) {
+  if (summary.scoredCount == 0) return 'لا توجد نتيجة أداء بعد';
+  return switch (summary.criterionMet) {
+    true => 'آخر جلسة بنتيجة بلغت معيار الهدف المحدد في الخطة',
+    false => 'آخر جلسة بنتيجة دون معيار الهدف المحدد في الخطة',
+    null => 'لا يمكن مقارنة هذا المعيار بالأرقام المسجلة',
+  };
+}
+
+String _changeWords(double change) => change.abs() < 0.05
+    ? 'بلا تغيير'
+    : change > 0
+    ? 'ارتفاع بمقدار ${_pct(change)} نقطة مئوية'
+    : 'انخفاض بمقدار ${_pct(change.abs())} نقطة مئوية';
+
+class _GoalSummaryCard extends StatelessWidget {
+  const _GoalSummaryCard(this.summary);
+  final GoalProgressSummary summary;
+  @override
+  Widget build(BuildContext context) {
+    final change = summary.change;
+    return MergeSemantics(
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'ملخص تقدم الهدف',
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${summary.scoredCount} جلسة بنتيجة أداء من ${summary.sessionCount} جلسة مسجلة.',
+              ),
+              if (summary.latestAccuracy != null)
+                Text(
+                  change == null
+                      ? 'آخر دقة: ${_pct(summary.latestAccuracy!)}٪.'
+                      : 'الدقة من ${_pct(summary.firstAccuracy!)}٪ في أول جلسة إلى ${_pct(summary.latestAccuracy!)}٪ في آخر جلسة: ${_changeWords(change)}.',
+                ),
+              Text('${_goalStateText(summary)}.'),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GoalOverviewCard extends StatelessWidget {
+  const _GoalOverviewCard({
+    required this.behavior,
+    required this.criterion,
+    required this.summary,
+    required this.onOpen,
+  });
+  final String behavior;
+  final Map<String, dynamic> criterion;
+  final GoalProgressSummary summary;
+  final VoidCallback onOpen;
+  @override
+  Widget build(BuildContext context) => Card(
+    child: ListTile(
+      isThreeLine: true,
+      title: Text(behavior, maxLines: 3, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        summary.sessionCount == 0
+            ? 'لم تُسجل جلسات لهذا الهدف بعد · معيار الهدف: ${criterionLabelForProgress(criterion)}'
+            : '${summary.scoredCount} جلسة بنتيجة · ${summary.latestAccuracy == null ? '' : 'آخر دقة ${_pct(summary.latestAccuracy!)}٪ · '}${_goalStateText(summary)}',
+      ),
+      trailing: const Icon(Icons.chevron_left),
+      onTap: onOpen,
+    ),
+  );
+}
+
+/// Session-by-session list for one goal. Each card repeats the chart's session
+/// number and states the movement in words, so meaning never depends on colour.
+class SessionProgressTimeline extends StatelessWidget {
+  const SessionProgressTimeline({super.key, required this.entries});
+  final List<SessionProgressEntry> entries;
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [for (final entry in entries) _SessionProgressCard(entry)],
+  );
+}
+
+class _SessionProgressCard extends StatelessWidget {
+  const _SessionProgressCard(this.entry);
+  final SessionProgressEntry entry;
+  @override
+  Widget build(BuildContext context) {
+    final session = entry.session;
+    final lines = <String>[];
+    if (session.accuracy == null) {
+      lines.add('لا توجد نتيجة أداء لهذه الجلسة');
+    } else {
+      lines.add(
+        '${session.correct} صحيحة من ${session.total} · دقة ${_pct(session.accuracy!)}٪ · دعم ${supportLevels[session.support]}',
+      );
+      lines.add(switch (entry.trend) {
+        SessionTrend.first || null => 'أول جلسة بنتيجة أداء لهذا الهدف',
+        SessionTrend.up =>
+          '▲ ارتفعت ${_pct(entry.accuracyChange!)} نقطة مئوية عن آخر جلسة سابقة بنتيجة',
+        SessionTrend.down =>
+          '▼ انخفضت ${_pct(entry.accuracyChange!.abs())} نقطة مئوية عن آخر جلسة سابقة بنتيجة',
+        SessionTrend.same => '＝ بلا تغيير في الدقة عن آخر جلسة سابقة بنتيجة',
+      });
+      final support = entry.supportChange;
+      if (support != null) {
+        lines.add(switch (support) {
+          > 0 =>
+            'الدعم: من ${supportLevels[entry.previousSupport]} إلى ${supportLevels[session.support]} (استقلالية أكبر)',
+          < 0 =>
+            'الدعم: من ${supportLevels[entry.previousSupport]} إلى ${supportLevels[session.support]} (دعم أكبر)',
+          _ => 'مستوى الدعم بلا تغيير',
+        });
+      }
+      final met = entry.criterionMet;
+      if (met != null) {
+        lines.add(
+          met
+              ? 'تحقق معيار الهدف عند هذه الجلسة'
+              : 'لم يتحقق معيار الهدف عند هذه الجلسة',
+        );
+      }
+    }
+    return MergeSemantics(
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                label: 'جلسة رقم ${entry.number}',
+                child: ExcludeSemantics(
+                  child: CircleAvatar(
+                    radius: 16,
+                    child: Text('${entry.number}'),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${session.occurredOn} · ${sessionStatuses[session.status]}',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    for (final line in lines) Text(line),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
