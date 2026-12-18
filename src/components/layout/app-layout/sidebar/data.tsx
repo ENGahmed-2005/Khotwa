@@ -13,11 +13,11 @@ import type { NavItem } from "./types";
 
 export const navItems: NavItem[] = [
   // الرئيسية
-  {
-    icon: <LayoutGridIcon className="size-6" />,
-    key: "dashboard",
-    subItems: [{ key: "ecommerceHome", path: "/" }],
-  },
+ {
+  icon: <LayoutGridIcon className="size-6" />,
+  key: "dashboard",
+  subItems: [{ key: "dashboard", path: "/" }],
+},
 
   // إدارة الطلبة
   {

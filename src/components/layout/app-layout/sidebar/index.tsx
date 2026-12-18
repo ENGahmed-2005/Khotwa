@@ -6,7 +6,7 @@ import AppSidebarHeader from "./sidebar-header";
 import SidebarNavGroup from "./sidebar-nav-group";
 import SidebarWidget from "./sidebar-widget";
 import type { MenuType, NavItem } from "./types";
-
+import { useLocale } from "@/i18n";
 const menuSections: { type: MenuType; labelKey: string; items: NavItem[] }[] = [
   { type: "main", labelKey: "groups.menu", items: navItems },
   { type: "support", labelKey: "groups.support", items: supportItems },
@@ -33,6 +33,8 @@ const findMatchingSubmenu = (path: string) => {
 };
 
 export default function AppSidebar() {
+  const locale = useLocale();
+const sidebarSide = locale === "ar" ? "right" : "left";
   const { open, isMobile, isHovered } = useSidebar();
   const { pathname } = useLocation();
 
@@ -67,8 +69,8 @@ export default function AppSidebar() {
   );
 
   return (
-    <Sidebar side="left" collapsible="icon">
-      <AppSidebarHeader showContent={showContent} />
+<Sidebar side={sidebarSide} collapsible="icon">
+          <AppSidebarHeader showContent={showContent} />
 
       <SidebarContent className="overflow-y-auto px-5 duration-300 ease-linear">
         <nav className="mb-6">
