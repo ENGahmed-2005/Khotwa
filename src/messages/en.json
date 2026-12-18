@@ -158,7 +158,33 @@
       "hrAgo": "{count} hr ago",
       "viewAll": "View All Notifications"
     }
+  },"dashboard": {
+  "welcomeLabel": "Welcome to Khotwa",
+  "welcomeTitle": "A more organized educational journey",
+  "welcomeDescription": "A unified space to manage student records, assessments, educational plans, and progress tracking.",
+  "overview": "Overview",
+  "overviewDescription": "A summary of educational activities",
+  "metrics": {
+    "students": "Student Records",
+    "plans": "Educational Plans",
+    "sessions": "Sessions",
+    "reports": "Reports"
   },
+  "recentActivity": {
+    "title": "Recent Activity",
+    "description": "Latest updates and recorded activities",
+    "emptyTitle": "No activity yet",
+    "emptyDescription": "Activities will appear here once you start using the system."
+  },
+  "quickLinks": {
+    "title": "Quick Access",
+    "description": "Navigate to the main sections",
+    "students": "Student Records",
+    "plans": "Educational Plans",
+    "sessions": "Sessions"
+  },
+  "dataNotice": "This dashboard contains no real data until connected to the data source."
+},
   "userDropdown": {
     "editProfile": "Edit profile",
     "accountSettings": "Account settings",

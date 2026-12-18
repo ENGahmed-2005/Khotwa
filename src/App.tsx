@@ -1,6 +1,5 @@
 import AppLayout from "@/components/layout/app-layout";
 import CalendarPage from "@/pages/main/calendar";
-import EcommercePage from "@/pages/main/dashboard/ecommerce";
 import FormElementsPage from "@/pages/main/forms/form-elements";
 import { BlankPage, Error404Page } from "@/pages/main/pages";
 import ProfilePage from "@/pages/main/profile";
@@ -16,14 +15,14 @@ import Images from "@/pages/others/ui-elements/images";
 import Videos from "@/pages/others/ui-elements/videos";
 import "flatpickr/dist/flatpickr.css";
 import { Route, Routes } from "react-router";
+import DashboardHome from "@/pages/main/dashboard/home";
 
 export default function App() {
   return (
     <Routes>
       {/* Dashboard Layout */}
       <Route element={<AppLayout />}>
-        <Route index element={<EcommercePage />} />
-
+<Route index element={<DashboardHome />} />
         {/* Others Page */}
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/calendar" element={<CalendarPage />} />
