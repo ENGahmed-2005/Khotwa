@@ -260,13 +260,17 @@ function Sidebar({
       <div
         data-slot="sidebar-container"
         data-side={side}
-        className={cn(
-          "fixed inset-y-0 z-50 hidden h-svh w-(--sidebar-width) transition-[inset,width] duration-300 ease-in-out data-[side=left]:inset-s-0 data-[side=left]:group-data-[collapsible=offcanvas]/sidebar:-inset-s-(--sidebar-width) data-[side=right]:inset-e-0 data-[side=right]:group-data-[collapsible=offcanvas]/sidebar:-inset-e-(--sidebar-width) xl:flex",
-          // Adjust the padding for floating and inset variants.
-          variant === "floating" || variant === "inset"
-            ? "p-2 group-data-[collapsible=icon]/sidebar:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
-            : "border-gray-200 group-data-[collapsible=icon]/sidebar:w-(--sidebar-width-icon) group-data-[side=left]/sidebar:border-e group-data-[side=right]/sidebar:border-s dark:border-gray-800",
-          className,
+className={cn(
+  "fixed inset-y-0 z-50 hidden h-svh w-(--sidebar-width) transition-[inset,width] duration-300 ease-in-out xl:flex",
+  "data-[side=left]:left-0 data-[side=left]:right-auto",
+  "data-[side=left]:group-data-[collapsible=offcanvas]/sidebar:-left-(--sidebar-width)",
+  "data-[side=right]:right-0 data-[side=right]:left-auto",
+  "data-[side=right]:group-data-[collapsible=offcanvas]/sidebar:-right-(--sidebar-width)",
+  variant === "floating" || variant === "inset"
+    ? "p-2 group-data-[collapsible=icon]/sidebar:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
+    : "border-gray-200 group-data-[collapsible=icon]/sidebar:w-(--sidebar-width-icon) group-data-[side=left]/sidebar:border-e group-data-[side=right]/sidebar:border-s dark:border-gray-800",
+  className,
+
         )}
         onMouseEnter={() => {
           if (state === "collapsed") setIsHovered(true);
