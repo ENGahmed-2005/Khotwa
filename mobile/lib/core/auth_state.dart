@@ -220,7 +220,9 @@ class AuthState extends ChangeNotifier {
       );
     }
     if (emailVerificationCode != null &&
-        !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(emailVerificationCode.trim())) {
+        !RegExp(
+          r'^[A-Za-z0-9_-]{43}$',
+        ).hasMatch(emailVerificationCode.trim())) {
       throw const ApiException(
         'validation',
         'الصقي رمز التأكيد كاملًا من رسالة البريد.',

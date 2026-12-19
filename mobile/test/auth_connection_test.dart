@@ -155,7 +155,10 @@ void main() {
       );
       await tester.pumpWidget(KhotwaApp(auth: auth));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).at(0), credentials['email']!);
+      await tester.enterText(
+        find.byType(TextField).at(0),
+        credentials['email']!,
+      );
       await tester.enterText(
         find.byType(TextField).at(1),
         credentials['password']!,

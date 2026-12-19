@@ -143,9 +143,7 @@ class _AuthScreenState extends State<AuthScreen> {
         email: _email.text,
         password: _password.text,
         register: _register && !_confirmingEmail,
-        emailVerificationCode: _confirmingEmail
-            ? _verificationCode.text
-            : null,
+        emailVerificationCode: _confirmingEmail ? _verificationCode.text : null,
       );
     } catch (e) {
       if (mounted) {
