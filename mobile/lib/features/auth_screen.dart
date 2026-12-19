@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 import '../core/api_client.dart';
 import '../core/auth_state.dart';
@@ -15,6 +17,112 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
+  static const _webId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
+  static const _iosId = String.fromEnvironment('GOOGLE_IOS_CLIENT_ID');
+  static Future<void>? _initialization;
+  bool get _googleEnabled =>
+      !kIsWeb &&
+      _webId.isNotEmpty &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          (defaultTargetPlatform == TargetPlatform.iOS && _iosId.isNotEmpty));
+
+  Future<void> _google() async {
+    setState(() => _busy = true);
+    try {
+      final provider = GoogleSignIn.instance;
+      await (_initialization ??= provider.initialize(
+        serverClientId: _webId,
+        clientId: _iosId.isEmpty ? null : _iosId,
+      ));
+      final account = await provider.authenticate();
+      final token = account.authentication.idToken;
+      if (!mounted) return;
+      if (token == null) {
+        throw const ApiException('google', 'تعذر التحقق من Google.');
+      }
+      Future<void> submit(String password) => widget.auth.authenticate(
+        email: account.email,
+        password: password,
+        register: false,
+        googleToken: token,
+      );
+      try {
+        await submit('');
+      } on ApiException catch (e) {
+        if (!mounted || !{'GOOGLE_LINK', 'GOOGLE_CREATE'}.contains(e.code)) {
+          rethrow;
+        }
+        final link = e.code == 'GOOGLE_LINK';
+        String password = '';
+        final value = await showDialog<String>(
+          context: context,
+          builder: (ctx) => StatefulBuilder(
+            builder: (ctx, refresh) => AlertDialog(
+              scrollable: true,
+              title: Text(link ? 'ربط حساب خطوة' : 'إنشاء حساب خطوة'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(account.email, textDirection: TextDirection.ltr),
+                  Text(
+                    link
+                        ? 'أدخلي كلمة مرور خطوة مرة واحدة لتأكيد الربط.'
+                        : 'اختاري كلمة مرور لخطوة للدخول بالبريد وتأكيد حذف الحساب.',
+                  ),
+                  TextField(
+                    obscureText: true,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    maxLength: 128,
+                    decoration: const InputDecoration(
+                      labelText: 'كلمة مرور خطوة',
+                      helperText: '12 حرفًا على الأقل',
+                    ),
+                    onChanged: (v) => refresh(() => password = v),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('إلغاء'),
+                ),
+                FilledButton(
+                  onPressed: password.length < 12
+                      ? null
+                      : () => Navigator.pop(ctx, password),
+                  child: Text(link ? 'تأكيد الربط' : 'إنشاء الحساب'),
+                ),
+              ],
+            ),
+          ),
+        );
+        if (value != null && mounted) await submit(value);
+      }
+    } on GoogleSignInException catch (e) {
+      if (mounted && e.code != GoogleSignInExceptionCode.canceled) {
+        showError(
+          context,
+          const ApiException(
+            'google',
+            'تعذر فتح Google. جرّبي الدخول بالبريد.',
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        showError(
+          context,
+          e is ApiException
+              ? e
+              : const ApiException('google', 'تعذر تسجيل الدخول عبر Google.'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _register = false, _busy = false, _showPassword = false;
@@ -59,7 +167,7 @@ class _AuthScreenState extends State<AuthScreen> {
             children: [
               const SizedBox(height: 12),
               KhotwaPhotoPanel(
-                minHeight: 200,
+                minHeight: 152,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
@@ -89,15 +197,6 @@ class _AuthScreenState extends State<AuthScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'عملكِ التربوي، خطوة بخطوة.',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
                     const SizedBox(height: 6),
                     const Text(
                       'لكل طالب طريقته في التعلم، ولكل خطوة أثر في التقدم',
@@ -110,7 +209,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 14),
               const PrototypeNote(),
               Card(
                 margin: EdgeInsets.zero,
@@ -131,6 +230,21 @@ class _AuthScreenState extends State<AuthScreen> {
                               : 'أهلاً بعودتكِ. لنكمل من حيث توقفتِ.',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
+                        if (_googleEnabled) ...[
+                          const SizedBox(height: 16),
+                          OutlinedButton(
+                            onPressed: _busy ? null : _google,
+                            child: const Text('المتابعة باستخدام Google'),
+                          ),
+                          const SizedBox(height: 12),
+                          const Row(
+                            children: [
+                              Expanded(child: Divider()),
+                              Text('  أو بالبريد  '),
+                              Expanded(child: Divider()),
+                            ],
+                          ),
+                        ],
                         Align(
                           alignment: AlignmentDirectional.centerStart,
                           child: TextButton(
@@ -202,6 +316,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                       MaterialPageRoute<void>(
                                         builder: (_) => PasswordResetScreen(
                                           auth: widget.auth,
+                                          email: _email.text,
                                         ),
                                       ),
                                     ),
@@ -299,14 +414,15 @@ class _AuthScreenState extends State<AuthScreen> {
 }
 
 class PasswordResetScreen extends StatefulWidget {
-  const PasswordResetScreen({super.key, required this.auth});
+  const PasswordResetScreen({super.key, required this.auth, this.email = ''});
+  final String email;
   final AuthState auth;
   @override
   State<PasswordResetScreen> createState() => _PasswordResetScreenState();
 }
 
 class _PasswordResetScreenState extends State<PasswordResetScreen> {
-  final _email = TextEditingController(),
+  late final _email = TextEditingController(text: widget.email),
       _token = TextEditingController(),
       _password = TextEditingController();
   bool _busy = false;
@@ -319,10 +435,24 @@ class _PasswordResetScreenState extends State<PasswordResetScreen> {
   }
 
   Future<void> _perform(bool confirm) async {
+    if (confirm &&
+        (_token.text.trim().length != 43 ||
+            _password.text.length < 12 ||
+            _password.text.length > 128)) {
+      showError(
+        context,
+        const ApiException(
+          'validation',
+          'انسخي الرمز كاملًا واختاري كلمة مرور من 12 إلى 128 حرفًا.',
+        ),
+      );
+      return;
+    }
     setState(() => _busy = true);
     try {
       if (confirm) {
         await widget.auth.confirmReset(_token.text, _password.text);
+        if (mounted) Navigator.pop(context);
       } else {
         await widget.auth.requestReset(_email.text);
       }
@@ -354,6 +484,11 @@ class _PasswordResetScreenState extends State<PasswordResetScreen> {
     body: ListView(
       padding: const EdgeInsets.all(24),
       children: [
+        const SectionHeading('١. استلام الرمز بالبريد'),
+        const Text(
+          'استخدمي بريد حسابكِ في خطوة. الرمز صالح لمرة واحدة لمدة 30 دقيقة.',
+        ),
+        const SizedBox(height: 16),
         TextField(
           controller: _email,
           keyboardType: TextInputType.emailAddress,
@@ -362,14 +497,17 @@ class _PasswordResetScreenState extends State<PasswordResetScreen> {
         const SizedBox(height: 12),
         FilledButton(
           onPressed: _busy ? null : () => _perform(false),
-          child: const Text('طلب رابط الاستعادة'),
+          child: const Text('إرسال رمز الاستعادة'),
         ),
-        const SectionHeading('لدي رمز الاستعادة'),
+        const SectionHeading('٢. تعيين كلمة مرور جديدة'),
         TextField(
           controller: _token,
+          textDirection: TextDirection.ltr,
+          autocorrect: false,
+          enableSuggestions: false,
           obscureText: true,
           decoration: const InputDecoration(
-            labelText: 'الرمز الوارد في الرابط',
+            labelText: 'رمز الاستعادة من البريد',
           ),
         ),
         const SizedBox(height: 12),

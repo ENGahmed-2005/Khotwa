@@ -34,10 +34,13 @@ class _SpecialistDashboardState extends State<SpecialistDashboard> {
       const PrototypeNote(),
       _welcome(),
       if (!widget.state.guideSeen) ...[const SizedBox(height: 18), _guide()],
-      const SectionHeading(
+      SectionHeading(
         'خطوتكِ التالية',
-        subtitle: 'ابدئي بملف طالب، ثم تابعي التقييم والخطة',
+        subtitle: widget.state.students.isEmpty
+            ? 'ابدئي بملف طالب، ثم تابعي التقييم والخطة'
+            : 'اختاري المهمة التي تريدين متابعتها',
       ),
+      if (widget.state.students.isNotEmpty) _nextAction(),
       FilledButton.icon(
         key: const ValueKey('home-add-student'),
         onPressed: widget.onAddStudent,
@@ -69,16 +72,19 @@ class _SpecialistDashboardState extends State<SpecialistDashboard> {
               'ملفات الطلبة',
               widget.state.students.length,
               Icons.groups_2_outlined,
+              widget.onStudents,
             ),
             _metric(
               'خطط معتمدة',
               widget.state.plans.where((p) => p.approved).length,
               Icons.assignment_turned_in_outlined,
+              widget.onPlans,
             ),
             _metric(
               'جلسات مسجّلة',
               widget.state.sessions.length,
               Icons.event_available_outlined,
+              widget.onSessions,
             ),
           ],
         ),
@@ -148,6 +154,49 @@ class _SpecialistDashboardState extends State<SpecialistDashboard> {
     ],
   );
 
+  Widget _nextAction() {
+    final state = widget.state;
+    final drafts = state.plans.where((p) => !p.approved).length;
+    final ready =
+        state.initialAssessments.any((a) => a.approved) ||
+        state.assessments.any((a) => a.approvedAt != null);
+    final (title, description, icon, action) = drafts > 0
+        ? (
+            'مراجعة مسودات الخطط',
+            'بانتظار المراجعة: $drafts',
+            Icons.rate_review_outlined,
+            widget.onPlans,
+          )
+        : state.plans.any((p) => p.approved)
+        ? (
+            'متابعة الأهداف المعتمدة',
+            'راجعي الجلسات أو سجّلي أداء اليوم',
+            Icons.event_available_rounded,
+            widget.onSessions,
+          )
+        : ready
+        ? (
+            'إعداد خطة من تقييم معتمد',
+            'اختاري التقييم وراجعي المهارات',
+            Icons.assignment_outlined,
+            widget.onPlans,
+          )
+        : (
+            'فتح ملف للتقييم',
+            'اختاري رمز الطالب لبدء التقييم أو استكماله',
+            Icons.fact_check_outlined,
+            widget.onStudents,
+          );
+    return _tool(
+      title,
+      description,
+      icon,
+      action,
+      KhotwaPalette.paleAmber,
+      key: const ValueKey('next-action'),
+    );
+  }
+
   BoxDecoration _cardDecoration() => BoxDecoration(
     color: Colors.white,
     borderRadius: BorderRadius.circular(24),
@@ -214,41 +263,46 @@ class _SpecialistDashboardState extends State<SpecialistDashboard> {
     ),
   );
 
-  Widget _metric(String title, int value, IconData icon) => Expanded(
-    child: Semantics(
-      label: '$title: $value',
-      container: true,
-      excludeSemantics: true,
-      child: Column(
-        children: [
-          Icon(icon, size: 27, color: KhotwaPalette.navy),
-          const SizedBox(height: 10),
-          Text(
-            '$value',
-            textDirection: TextDirection.ltr,
-            style: const TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.w800,
-              color: KhotwaPalette.navy,
+  Widget _metric(String title, int value, IconData icon, VoidCallback open) =>
+      Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: open,
+          child: Semantics(
+            label: '$title: $value',
+            container: true,
+            excludeSemantics: true,
+            child: Column(
+              children: [
+                Icon(icon, size: 27, color: KhotwaPalette.navy),
+                const SizedBox(height: 10),
+                Text(
+                  '$value',
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    color: KhotwaPalette.navy,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: KhotwaPalette.muted,
+                      height: 1.6,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 4),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            child: Text(
-              title,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 11,
-                color: KhotwaPalette.muted,
-                height: 1.6,
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
+        ),
+      );
 
   Widget _tool(
     String title,

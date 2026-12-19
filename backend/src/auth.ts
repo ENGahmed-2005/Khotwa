@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient, type User } from '@prisma/client';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { OAuth2Client } from 'google-auth-library';
 import { ApiError, unauthorized } from './errors.js';
 import { hashPassword, newToken, tokenHash, verifyPassword } from './crypto.js';
 import { credentialsSchema, emailSchema, passwordSchema } from './schemas.js';
@@ -47,6 +48,46 @@ export class AuthService {
         return reply.code(201).send(await this.createSession(user));
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ApiError(409, 'ACCOUNT_UNAVAILABLE', 'تعذر إنشاء الحساب بهذه البيانات.');
+        throw error;
+      }
+    });
+
+    const google = new OAuth2Client();
+    app.post('/v1/auth/google', limited, async request => {
+      const audience = process.env.GOOGLE_WEB_CLIENT_ID?.trim();
+      if (!audience) throw new ApiError(503, 'GOOGLE_DISABLED', 'دخول Google غير مهيأ.');
+      const { idToken, password } = z.strictObject({
+        idToken: z.string().min(1).max(8192), password: passwordSchema.optional(),
+      }).parse(request.body);
+      const ticket = await google.verifyIdToken({ idToken, audience }).catch(() => undefined);
+      const claims = ticket?.getPayload();
+      const address = emailSchema.safeParse(claims?.email);
+      if (!claims?.sub || claims.email_verified !== true || !address.success)
+        throw new ApiError(401, 'GOOGLE_INVALID', 'تعذر التحقق من حساب Google.');
+      const email = address.data;
+      const googleSubject = claims.sub;
+      const linked = await this.prisma.user.findUnique({ where: { googleSubject } });
+      if (linked && linked.email === email) return this.createSession(linked);
+      const user = await this.prisma.user.findUnique({ where: { email } });
+      const conflict = new ApiError(409, 'GOOGLE_CONFLICT', 'استخدمي الدخول بالبريد.');
+      if (linked || user?.googleSubject) throw conflict;
+      if (!password) throw new ApiError(409, user ? 'GOOGLE_LINK' : 'GOOGLE_CREATE', 'أكملي إعداد الحساب.');
+      if (user) {
+        if (!await verifyPassword(password, user.passwordHash))
+          throw new ApiError(401, 'INVALID_CREDENTIALS', 'كلمة المرور غير صحيحة.');
+        const changed = await this.prisma.user.updateMany({
+          where: { id: user.id, passwordHash: user.passwordHash, googleSubject: null },
+          data: { googleSubject },
+        });
+        if (!changed.count) throw conflict;
+        return this.createSession(user);
+      }
+      try {
+        return await this.createSession(await this.prisma.user.create({
+          data: { email, googleSubject, passwordHash: await hashPassword(password) },
+        }));
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw conflict;
         throw error;
       }
     });

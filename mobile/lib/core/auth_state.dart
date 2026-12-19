@@ -204,13 +204,15 @@ class AuthState extends ChangeNotifier {
     required String email,
     required String password,
     required bool register,
+    String? googleToken,
   }) async {
     if (busy) {
       return;
     }
-    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email.trim()) ||
-        password.length < 12 ||
-        password.length > 128) {
+    if (googleToken == null &&
+        (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email.trim()) ||
+            password.length < 12 ||
+            password.length > 128)) {
       throw const ApiException(
         'validation',
         'أدخل بريدًا صحيحًا وكلمة مرور من 12 إلى 128 حرفًا.',
@@ -226,8 +228,17 @@ class AuthState extends ChangeNotifier {
       notifyListeners();
       final response = await api.request(
         'POST',
-        register ? '/v1/auth/register' : '/v1/auth/login',
-        data: {'email': email.trim(), 'password': password},
+        googleToken != null
+            ? '/v1/auth/google'
+            : register
+            ? '/v1/auth/register'
+            : '/v1/auth/login',
+        data: googleToken != null
+            ? {
+                'idToken': googleToken,
+                if (password.isNotEmpty) 'password': password,
+              }
+            : {'email': email.trim(), 'password': password},
       );
       try {
         final id = (response['user'] as Map)['id'] as String;

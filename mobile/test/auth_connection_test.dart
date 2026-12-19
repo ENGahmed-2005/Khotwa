@@ -36,6 +36,33 @@ class AbortProbeClient extends http.BaseClient {
 }
 
 void main() {
+  test(
+    'Google login exchanges only the identity token and opens the owner store',
+    () async {
+      final auth = AuthState(
+        api: ApiClient(
+          baseUrl: 'https://example.test',
+          client: MockClient((request) async {
+            if (request.url.path == '/health') {
+              return http.Response('{"status":"ok","database":"ready"}', 200);
+            }
+            expect(request.url.path, '/v1/auth/google');
+            expect(jsonDecode(request.body), {'idToken': 'synthetic'});
+            return http.Response(jsonEncode(syntheticSession()), 200);
+          }),
+        ),
+        secrets: MemorySecrets(),
+        storeForOwner: (_) async => FakeStore(),
+      );
+      await auth.authenticate(
+        email: '',
+        password: '',
+        register: false,
+        googleToken: 'synthetic',
+      );
+      expect(auth.ownerId, 'owner-a');
+    },
+  );
   testWidgets(
     'an existing account opens login with retained fields and no automatic login request',
     (tester) async {

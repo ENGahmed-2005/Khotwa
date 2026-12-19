@@ -47,6 +47,27 @@ class SmtpResetDelivery implements ResetDelivery {
 
 /** Hook for buildApp({ resetDelivery: resetDeliveryFromEnvironment(process.env) }). */
 export function resetDeliveryFromEnvironment(env: NodeJS.ProcessEnv): ResetDelivery | undefined {
+  if (env.EMAILJS_ENABLED === 'true') {
+    const required = z.string().trim().min(1);
+    const config = {
+      service_id: required.parse(env.EMAILJS_SERVICE_ID),
+      template_id: required.parse(env.EMAILJS_TEMPLATE_ID),
+      user_id: required.parse(env.EMAILJS_PUBLIC_KEY),
+      accessToken: required.parse(env.EMAILJS_PRIVATE_KEY),
+    };
+    return {
+      async sendPasswordReset({ email, token, expiresAt }) {
+        const response = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...config, template_params: {
+            to_email: email, reset_code: token, expires_at: expiresAt.toISOString(),
+          } }),
+        });
+        if (!response.ok) throw new Error('EmailJS delivery failed');
+      },
+    };
+  }
   const settings = smtpOptionsFromEnvironment(env);
   return settings ? new SmtpResetDelivery(nodemailer.createTransport(settings.options), settings.from) : undefined;
 }

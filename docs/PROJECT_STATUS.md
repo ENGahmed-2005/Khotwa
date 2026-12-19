@@ -1,5 +1,11 @@
 # Khotwa execution status
 
+## 2026-12-19 — SEC-01 and FND-03
+
+feat/sec-01-google-emailjs adds optional Android/iOS Google sign-in, password-confirmed account linking and server-side EmailJS reset delivery. Recovery form, compact sign-in and dashboard shortcuts with context-dependent actions updated. Google is an extension to FR-01 email accounts. See GOOGLE_EMAILJS_AR.md.
+
+Local npm ci, Prisma generate and migrate deploy against khotwa_test only, npm run lint/typecheck and vitest run --pool=threads passed (239/239). External Google and EmailJS calls mocked, PostgreSQL real. Flutter dependency resolution, format lib test, analyze, flutter test --no-pub (180/180) and final auth/dashboard rerun (21/21) passed. Planning validation passed. No remote deployment, native build, live OAuth or mailbox verification. Provider configuration pending. Earlier status follows.
+
 Updated 2026-11-17 (Asia/Hebron). Integrated MVP implementation and verification IN_PROGRESS. This is not MVP acceptance or approval for real student data.
 
 ## Current source and operation

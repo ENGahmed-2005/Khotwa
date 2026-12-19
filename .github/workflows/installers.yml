@@ -17,6 +17,7 @@ jobs:
     timeout-minutes: 45
     env:
       API_BASE_URL: https://khotwa-api-staging-p4le.onrender.com
+      GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
     defaults:
       run:
         working-directory: mobile
@@ -74,8 +75,8 @@ jobs:
           KHOTWA_ANDROID_KEY_PASSWORD: ${{ secrets.KHOTWA_ANDROID_STORE_PASSWORD }}
           KHOTWA_ANDROID_KEY_ALIAS: ${{ secrets.KHOTWA_ANDROID_KEY_ALIAS }}
         run: |
-          flutter build apk --release --no-pub --split-per-abi --build-number="$BUILD_NUMBER" --dart-define="API_BASE_URL=$API_BASE_URL"
-          flutter build apk --release --no-pub --build-number="$BUILD_NUMBER" --dart-define="API_BASE_URL=$API_BASE_URL"
+          flutter build apk --release --no-pub --split-per-abi --build-number="$BUILD_NUMBER" --dart-define="API_BASE_URL=$API_BASE_URL" --dart-define="GOOGLE_WEB_CLIENT_ID=$GOOGLE_WEB_CLIENT_ID"
+          flutter build apk --release --no-pub --build-number="$BUILD_NUMBER" --dart-define="API_BASE_URL=$API_BASE_URL" --dart-define="GOOGLE_WEB_CLIENT_ID=$GOOGLE_WEB_CLIENT_ID"
       - name: Verify signatures, ABI contents, and release metadata
         run: |
           set -euo pipefail

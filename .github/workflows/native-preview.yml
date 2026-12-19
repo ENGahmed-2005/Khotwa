@@ -25,6 +25,8 @@ jobs:
     timeout-minutes: 45
     env:
       API_BASE_URL: ${{ inputs.api_base_url || 'https://khotwa-api-staging-p4le.onrender.com' }}
+      GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+      GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
       BUILD_NUMBER: ${{ github.run_number }}
     defaults:
       run:
@@ -57,7 +59,11 @@ jobs:
         run: flutter test --no-pub --reporter expanded
       - name: Build actual iOS device release without signing
         run: |
-          flutter build ios --release --no-codesign --no-pub --build-number="$BUILD_NUMBER" --dart-define="API_BASE_URL=$API_BASE_URL"
+          if [[ -n "$GOOGLE_IOS_CLIENT_ID" ]]; then
+            [[ "$GOOGLE_IOS_CLIENT_ID" =~ ^[a-zA-Z0-9-]+\.apps\.googleusercontent\.com$ ]] || exit 1
+            echo "KHOTWA_IOS_CLIENT_PREFIX=${GOOGLE_IOS_CLIENT_ID%%.*}" >> ios/Flutter/Release.xcconfig
+          fi
+          flutter build ios --release --no-codesign --no-pub --build-number="$BUILD_NUMBER" --dart-define="API_BASE_URL=$API_BASE_URL" --dart-define="GOOGLE_WEB_CLIENT_ID=$GOOGLE_WEB_CLIENT_ID" --dart-define="GOOGLE_IOS_CLIENT_ID=$GOOGLE_IOS_CLIENT_ID"
       - name: Verify device bundle and package explicitly unsigned IPA
         run: |
           set -euo pipefail

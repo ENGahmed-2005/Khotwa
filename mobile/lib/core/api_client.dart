@@ -153,6 +153,14 @@ class ApiClient {
           ? error['code'] as String
           : 'request_failed';
       final message = switch (code) {
+        'GOOGLE_INVALID' => 'تعذّر التحقق من Google. اختاري الحساب مجددًا.',
+        'GOOGLE_CONFLICT' =>
+          'تعذّر ربط هذا الحساب. استخدمي البريد وكلمة مرور خطوة.',
+        'GOOGLE_DISABLED' => 'دخول Google غير متاح حاليًا. استخدمي البريد.',
+        'RESET_INVALID' =>
+          'الرمز غير صحيح أو انتهت صلاحيته. اطلبي رمزًا جديدًا.',
+        'RESET_DELIVERY_UNAVAILABLE' =>
+          'خدمة إرسال رمز الاستعادة غير متاحة حاليًا.',
         'INVALID_CREDENTIALS' =>
           'البريد الإلكتروني أو كلمة المرور غير صحيحة. راجع الكتابة وجرّب إظهار كلمة المرور.',
         'ACCOUNT_UNAVAILABLE' =>
