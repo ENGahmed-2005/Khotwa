@@ -494,22 +494,27 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   ),
                 ),
               for (final plan in _plans)
-                CheckboxListTile(
-                  value: _selected.contains(plan['id']),
-                  title: Text(_codeFor(plan)),
-                  subtitle: Text(
-                    'الإصدار ${(plan['data'] as Map)['version']} · ${(plan['data'] as Map)['content']['generalGoal']}',
+                if (widget.planContextId != null)
+                  Text(
+                    '${_codeFor(plan)} • الخطة المعتمدة رقم ${plan["data"]["version"]}\n${plan["data"]["content"]["generalGoal"]}',
+                  )
+                else
+                  CheckboxListTile(
+                    value: _selected.contains(plan['id']),
+                    title: Text(_codeFor(plan)),
+                    subtitle: Text(
+                      'الإصدار ${(plan['data'] as Map)['version']} · ${(plan['data'] as Map)['content']['generalGoal']}',
+                    ),
+                    onChanged: _busy
+                        ? null
+                        : (value) => _edit(() {
+                            if (value == true) {
+                              _selected.add(plan['id'] as String);
+                            } else {
+                              _selected.remove(plan['id']);
+                            }
+                          }),
                   ),
-                  onChanged: _busy || widget.planContextId != null
-                      ? null
-                      : (value) => _edit(() {
-                          if (value == true) {
-                            _selected.add(plan['id'] as String);
-                          } else {
-                            _selected.remove(plan['id']);
-                          }
-                        }),
-                ),
             ],
           ),
         ),
@@ -602,6 +607,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   'راجعت خلو الترويسة والشعار من بيانات أي طالب، وأوافق على تصدير ملف خارج التخزين المشفّر للتطبيق.',
                 ),
               ),
+              if (_selected.isEmpty)
+                const Text('اختاري خطة معتمدة من القسم الثاني.')
+              else if (!_privacyReviewed)
+                const Text('أكّدي مراجعة خصوصية التقرير أعلاه لتفعيل التصدير.'),
               FilledButton.icon(
                 onPressed:
                     _busy ||

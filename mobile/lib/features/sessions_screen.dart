@@ -415,68 +415,78 @@ class _SessionsScreenState extends State<SessionsScreen> {
             if (students.isNotEmpty || _formDraft.restored != null) ...[
               KhotwaSectionCard(
                 title: '١. الطالب والخطة',
-                subtitle: 'اربطي الجلسة بأهداف الخطة المعتمدة.',
+                subtitle: widget.planContextId == null
+                    ? 'اربطي الجلسة بأهداف الخطة المعتمدة.'
+                    : 'اختاري الهدف وسجّلي نتيجة الجلسة.',
                 icon: Icons.folder_shared_outlined,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    DropdownButtonFormField<String>(
-                      initialValue: students.any((s) => s.id == _studentId)
-                          ? _studentId
-                          : null,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'رمز الطالب',
-                      ),
-                      items: students
-                          .map(
-                            (s) => DropdownMenuItem(
-                              value: s.id,
-                              child: Text(s.code),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: _busy
-                          ? null
-                          : (v) => _edit(() {
-                              _studentId = v;
-                              _planId = null;
-                              for (final row in _inputs) {
-                                row.goalId = null;
-                                row.activityId = null;
-                              }
-                            }),
-                    ),
-                    const SizedBox(height: 14),
-                    DropdownButtonFormField<String>(
-                      key: ValueKey('session-plan-$_studentId-$_planId'),
-                      initialValue: plans.any((p) => p.id == _planId)
-                          ? _planId
-                          : null,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'نسخة الخطة المعتمدة',
-                      ),
-                      items: plans
-                          .map(
-                            (p) => DropdownMenuItem(
-                              value: p.id,
-                              child: Text(
-                                'خطة ${p.data['version']} · ${p.data['approvedAt']?.toString().substring(0, 10) ?? ''}',
+                    if (widget.planContextId != null &&
+                        selected != null &&
+                        students.length == 1)
+                      Text(
+                        '${students.single.code} • الخطة المعتمدة رقم ${selected.data["version"]}',
+                      )
+                    else ...[
+                      DropdownButtonFormField<String>(
+                        initialValue: students.any((s) => s.id == _studentId)
+                            ? _studentId
+                            : null,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'رمز الطالب',
+                        ),
+                        items: students
+                            .map(
+                              (s) => DropdownMenuItem(
+                                value: s.id,
+                                child: Text(s.code),
                               ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: _busy
-                          ? null
-                          : (v) => _edit(() {
-                              _planId = v;
-                              for (final row in _inputs) {
-                                row.goalId = null;
-                                row.activityId = null;
-                              }
-                            }),
-                    ),
+                            )
+                            .toList(),
+                        onChanged: _busy
+                            ? null
+                            : (v) => _edit(() {
+                                _studentId = v;
+                                _planId = null;
+                                for (final row in _inputs) {
+                                  row.goalId = null;
+                                  row.activityId = null;
+                                }
+                              }),
+                      ),
+                      const SizedBox(height: 14),
+                      DropdownButtonFormField<String>(
+                        key: ValueKey('session-plan-$_studentId-$_planId'),
+                        initialValue: plans.any((p) => p.id == _planId)
+                            ? _planId
+                            : null,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'نسخة الخطة المعتمدة',
+                        ),
+                        items: plans
+                            .map(
+                              (p) => DropdownMenuItem(
+                                value: p.id,
+                                child: Text(
+                                  'خطة ${p.data['version']} · ${p.data['approvedAt']?.toString().substring(0, 10) ?? ''}',
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: _busy
+                            ? null
+                            : (v) => _edit(() {
+                                _planId = v;
+                                for (final row in _inputs) {
+                                  row.goalId = null;
+                                  row.activityId = null;
+                                }
+                              }),
+                      ),
+                    ],
                     if (_studentId != null && plans.isEmpty)
                       const Text(
                         'يلزم اعتماد خطة ومزامنتها أو تحديثها قبل تسجيل الجلسات.',
@@ -511,6 +521,10 @@ class _SessionsScreenState extends State<SessionsScreen> {
                   'راجعت الملاحظات؛ لا تحتوي أسماء أو بيانات تعريفية أو صحية',
                 ),
               ),
+              if (selected == null)
+                const Text('اختاري خطة معتمدة من القسم الأول.')
+              else if (!_privacy)
+                const Text('أكّدي مراجعة الخصوصية أعلاه لتفعيل الحفظ.'),
               FilledButton.icon(
                 onPressed:
                     _busy ||

@@ -692,27 +692,32 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
           'نشاط مرتبط بهدف معتمد',
           subtitle: 'المدخلات محفوظة محليًا؛ التوليد والطباعة يحتاجان الاتصال.',
         ),
-        DropdownButtonFormField<String>(
-          key: ValueKey('plan-$_planId-${_plans.length}'),
-          initialValue: _plan?['id'] as String?,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'الخطة المعتمدة'),
-          items: [
-            for (final plan in _plans)
-              DropdownMenuItem(
-                value: plan['id'] as String,
-                child: Text(
-                  'خطة ${(plan['data'] as Map)['version']} · ${(plan['data'] as Map)['content']['generalGoal']}',
+        if (widget.planContextId != null && _plan != null)
+          Text(
+            'الخطة المعتمدة رقم ${_plan!["data"]["version"]} • ${_plan!["data"]["content"]["generalGoal"]}',
+          )
+        else
+          DropdownButtonFormField<String>(
+            key: ValueKey('plan-$_planId-${_plans.length}'),
+            initialValue: _plan?['id'] as String?,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'الخطة المعتمدة'),
+            items: [
+              for (final plan in _plans)
+                DropdownMenuItem(
+                  value: plan['id'] as String,
+                  child: Text(
+                    'خطة ${(plan['data'] as Map)['version']} · ${(plan['data'] as Map)['content']['generalGoal']}',
+                  ),
                 ),
-              ),
-          ],
-          onChanged: _busy
-              ? null
-              : (id) => _edit(() {
-                  _planId = id;
-                  _goalId = null;
-                }),
-        ),
+            ],
+            onChanged: _busy
+                ? null
+                : (id) => _edit(() {
+                    _planId = id;
+                    _goalId = null;
+                  }),
+          ),
         const SizedBox(height: 14),
         DropdownButtonFormField<String>(
           key: ValueKey('goal-$_planId-$_goalId'),

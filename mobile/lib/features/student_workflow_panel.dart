@@ -44,14 +44,20 @@ class StudentWorkflowPanel extends StatelessWidget {
     ];
     final assessments = [
       for (final a in state.initialAssessmentsFor(id))
-        (id: a.id, initial: true, approved: a.approved),
+        (
+          id: a.id,
+          initial: true,
+          approved: a.approved,
+          date: a.approvedAt ?? a.createdAt,
+        ),
       for (final a in state.assessmentsFor(id))
         (
           id: a.id,
           initial: false,
+          date: a.approvedAt ?? a.createdAt,
           approved: a.status == AssessmentStatus.approved,
         ),
-    ];
+    ]..sort((a, b) => a.date.compareTo(b.date));
     final approvedAssessments = assessments.where((a) => a.approved).toList();
     final source =
         approvedAssessments
@@ -102,12 +108,12 @@ class StudentWorkflowPanel extends StatelessWidget {
       ),
       (_, false, _, _, _, _, _, _, _) => (
         'مراجعة مزامنة الملف',
-        'التعديل موجود على الجهاز فقط. افتحي الإعدادات لمراجعة المزامنة قبل طلب المهارات.',
+        'التعديل موجود على الجهاز فقط. زامني الملف قبل طلب المهارات.',
         null,
       ),
       (_, _, true, _, _, _, _, _, _) => (
         'مراجعة مزامنة الخطة',
-        'الخطة المعتمدة ليست متزامنة بعد. راجعي حالة المزامنة في الإعدادات.',
+        'الخطة المعتمدة ليست متزامنة بعد. زامني الخطة للمتابعة.',
         null,
       ),
       (_, _, _, false, _, false, _, _, _) => (
@@ -188,7 +194,7 @@ class StudentWorkflowPanel extends StatelessWidget {
       (
         'الخطة',
         plan != null
-            ? 'نسخة معتمدة'
+            ? 'نسخة معتمدة • ${_status(state.stateFor(plan.id))}'
             : plans.isEmpty
             ? 'لا توجد خطة'
             : 'مسودة غير معتمدة',
@@ -205,7 +211,7 @@ class StudentWorkflowPanel extends StatelessWidget {
         'الجلسة',
         sessions.isEmpty
             ? 'لا توجد جلسة لهذه الخطة'
-            : '${sessions.length} مسجلة',
+            : '${sessions.length} مسجلة • ${sessions.where((s) => state.stateFor(s.id) != 'synced').length} غير متزامنة',
       ),
       (
         'التقرير',
@@ -248,6 +254,33 @@ class StudentWorkflowPanel extends StatelessWidget {
                   key: const ValueKey('student-next-step'),
                   onPressed: next.$3,
                   child: Text(next.$1),
+                ),
+              ),
+            if (next.$3 == null) ...[
+              if (state.syncError != null) Text(state.syncError!),
+              FilledButton.icon(
+                onPressed: state.syncing ? null : auth.sync,
+                icon: const Icon(Icons.sync),
+                label: Text(
+                  state.syncing ? 'جارٍ المزامنة' : 'مزامنة تغييرات الحساب',
+                ),
+              ),
+            ],
+            if (plan != null &&
+                state.stateFor(plan.id) == 'synced' &&
+                sync == 'synced' &&
+                missingBasics.isEmpty &&
+                sessions.isNotEmpty)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.add),
+                label: const Text('تسجيل جلسة أخرى'),
+                onPressed: () => _open(
+                  context,
+                  SessionsScreen(
+                    auth: auth,
+                    studentContextId: id,
+                    planContextId: plan.id,
+                  ),
                 ),
               ),
             ExpansionTile(

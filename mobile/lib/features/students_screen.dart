@@ -14,6 +14,7 @@ import '../widgets/khotwa_ui.dart';
 import 'assessment_screen.dart';
 import 'initial_assessment_screen.dart';
 import 'student_workflow_panel.dart';
+import 'plans_screen.dart';
 
 class StudentsScreen extends StatefulWidget {
   const StudentsScreen({super.key, required this.state, this.auth});
@@ -951,11 +952,39 @@ class StudentDetailScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                const SizedBox(height: 18),
-                Text(
-                  'بعد مراجعة التقييم واعتماده، انتقلي إلى الخطط من الصفحة الرئيسية.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+                if (auth?.records == state)
+                  for (final source in [
+                    for (final a in initials)
+                      if (a.approved)
+                        (id: a.id, label: 'تقييم أولي • ${a.assessedOn}'),
+                    for (final a in assessments)
+                      if (a.status == AssessmentStatus.approved)
+                        (
+                          id: a.id,
+                          label:
+                              'بطاقات ${a.ageGroup} • ${a.assessedOn ?? a.createdAt.split("T").first}',
+                        ),
+                  ])
+                    if (state.stateFor(source.id) == 'synced' &&
+                        state.stateFor(studentId) == 'synced')
+                      OutlinedButton(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => PlansScreen(
+                              auth: auth!,
+                              studentContextId: studentId,
+                              assessmentContextId: source.id,
+                            ),
+                          ),
+                        ),
+                        child: Text('إعداد خطة من ${source.label}'),
+                      )
+                    else
+                      TextButton(
+                        onPressed: state.syncing ? null : auth!.sync,
+                        child: Text('زامني ${source.label} لإعداد خطة'),
+                      ),
               ],
             ),
           ),

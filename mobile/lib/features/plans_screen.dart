@@ -8,6 +8,7 @@ import '../core/auth_state.dart';
 import '../core/khotwa_theme.dart';
 import '../core/plan_api.dart';
 import '../core/secure_local_store.dart';
+import '../core/skill_evidence.dart';
 import '../core/workflow_draft_store.dart';
 import '../models/assessment.dart';
 import '../widgets/common.dart';
@@ -64,6 +65,31 @@ class _PlansScreenState extends State<PlansScreen> {
             p.studentId == widget.studentContextId,
       )
       .toList();
+  bool _seeded = false;
+  bool _localSaved = false;
+  int _writeVersion = 0;
+  bool _included(PlanSkill skill) =>
+      _selectedLevels.containsKey(skill.id) &&
+      (skill.assessedLevel == null ||
+          (_evidence(skill).level == _selectedLevels[skill.id]));
+  SkillEvidence _evidence(PlanSkill skill) => explainSkill(
+    skill,
+    _studentId,
+    _assessmentId,
+    widget.auth.records?.assessments ?? [],
+    widget.auth.records?.initialAssessments ?? [],
+  );
+  void _loadSkills(List<PlanSkill> values) {
+    _skills = values;
+    if (!_seeded && values.isNotEmpty) {
+      for (final skill in values) {
+        final level = _evidence(skill).level;
+        if (level != null) _selectedLevels[skill.id] = level;
+      }
+      _seeded = true;
+    }
+  }
+
   List<PlanSkill> _skills = [];
   Map<String, String> _selectedLevels = {};
   Set<String> _availableTools = _tools.keys.toSet();
@@ -97,9 +123,20 @@ class _PlansScreenState extends State<PlansScreen> {
               : WorkflowDraftStore(
                   widget.auth,
                   widget.auth.records!,
-                  'workflow-plan:${widget.studentContextId}',
+                  'workflow-plan:${widget.studentContextId}:${widget.assessmentContextId ?? 'choose'}',
                 ));
-      final saved = await _store!.read();
+      var saved = await _store!.read();
+      if (saved == null &&
+          widget.studentContextId != null &&
+          widget.draftStore == null) {
+        final legacy = widget.auth.records!.draftFor(
+          'workflow-plan:${widget.studentContextId}',
+        );
+        if (legacy != null &&
+            legacy['assessmentId'] == widget.assessmentContextId) {
+          saved = jsonEncode(legacy);
+        }
+      }
       if (saved != null) {
         final data = jsonDecode(saved) as Map<String, dynamic>;
         if (data['version'] != 1 || data['ownerId'] != ownerId) {
@@ -119,6 +156,13 @@ class _PlansScreenState extends State<PlansScreen> {
         }
         _studentId = data['studentId'] as String?;
         _assessmentId = data['assessmentId'] as String?;
+        if ((widget.studentContextId != null &&
+                _studentId != widget.studentContextId) ||
+            (widget.assessmentContextId != null &&
+                _assessmentId != widget.assessmentContextId)) {
+          throw StateError('مصدر مختلف');
+        }
+        _seeded = data['seeded'] as bool? ?? true;
         _selectedLevels = levels;
         _weeks = weeks;
         _sessions = sessions;
@@ -138,6 +182,13 @@ class _PlansScreenState extends State<PlansScreen> {
       }
       if (widget.studentContextId != null) {
         _studentId = widget.studentContextId;
+        final student = widget.auth.records?.students
+            .where((s) => s.id == _studentId)
+            .firstOrNull;
+        if (saved == null && student != null) {
+          _weeks = student.proposedDurationWeeks;
+          _sessions = student.sessionsPerWeek;
+        }
         if (_preview == null && _operationId == null) {
           _assessmentId ??= widget.assessmentContextId;
         }
@@ -163,11 +214,14 @@ class _PlansScreenState extends State<PlansScreen> {
     if (!_storageReady || _store == null || widget.auth.ownerId != _ownerId) {
       return Future.error(StateError('التخزين الآمن غير متاح.'));
     }
+    final version = ++_writeVersion;
+    _localSaved = false;
     final snapshot = jsonEncode({
       'version': 1,
       'ownerId': _ownerId,
       'studentId': _studentId,
       'assessmentId': _assessmentId,
+      'seeded': _seeded,
       'levels': _selectedLevels,
       'weeks': _weeks,
       'sessions': _sessions,
@@ -183,7 +237,11 @@ class _PlansScreenState extends State<PlansScreen> {
       return _store!.write(snapshot);
     });
     _writes = write.then<void>((_) {}, onError: (Object _, StackTrace _) {});
-    return write;
+    return write.then((_) {
+      if (mounted && version == _writeVersion) {
+        setState(() => _localSaved = true);
+      }
+    });
   }
 
   void _change(VoidCallback change) {
@@ -218,7 +276,7 @@ class _PlansScreenState extends State<PlansScreen> {
     try {
       final plans = await _api.plans();
       if (_assessmentId != null) {
-        _skills = await _api.skills(_assessmentId!);
+        _loadSkills(await _api.skills(_assessmentId!));
       }
       _plans = plans;
       await _cachePlans();
@@ -233,7 +291,9 @@ class _PlansScreenState extends State<PlansScreen> {
   }
 
   Future<void> _chooseAssessment(String? id) async {
+    if (id == _assessmentId) return;
     _change(() {
+      _seeded = false;
       _assessmentId = id;
       _skills = [];
       _selectedLevels = {};
@@ -245,11 +305,8 @@ class _PlansScreenState extends State<PlansScreen> {
     try {
       final values = await _api.skills(id);
       if (_assessmentId == id) {
-        _skills = values;
-        _selectedLevels = {
-          for (final skill in values)
-            if (skill.assessedLevel != null) skill.id: skill.assessedLevel!,
-        };
+        _loadSkills(values);
+        await _persist();
       }
     } catch (error) {
       _error = planErrorMessage(error);
@@ -274,7 +331,7 @@ class _PlansScreenState extends State<PlansScreen> {
         studentId: _studentId!,
         assessmentId: _assessmentId!,
         skills: _skills
-            .where((skill) => _selectedLevels.containsKey(skill.id))
+            .where(_included)
             .map(
               (skill) => <String, dynamic>{
                 'skillId': skill.id,
@@ -498,6 +555,28 @@ class _PlansScreenState extends State<PlansScreen> {
         ? _assessmentId
         : null;
     final preview = _preview;
+    final guided =
+        widget.assessmentContextId != null && widget.studentContextId != null;
+    final blocker = validAssessment == null
+        ? 'اختاري تقييمًا معتمدًا أولًا'
+        : _skills.isEmpty
+        ? 'لم تصل المهارات. تحققي من المزامنة ثم حدّثي الخطط'
+        : !_skills.any(
+            (s) => _included(s) && _selectedLevels[s.id] != 'mastered',
+          )
+        ? 'اختاري مهارة تحتاج إلى تطوير أو دعم في القسم الثاني'
+        : _skills.any(
+                (s) =>
+                    s.id.startsWith('custom.') &&
+                    _selectedLevels.containsKey(s.id),
+              ) &&
+              !_customSkillsReviewed
+        ? 'أكّدي مراجعة التسميات المخصصة'
+        : _availableTools.isEmpty
+        ? 'اختاري أداة واحدة على الأقل'
+        : !_synthetic
+        ? 'أكّدي استخدام بيانات مصطنعة للمعاينة'
+        : null;
     return Scaffold(
       appBar: AppBar(
         title: const Text('الخطط الذكية'),
@@ -562,62 +641,74 @@ class _PlansScreenState extends State<PlansScreen> {
           if (students.isNotEmpty) ...[
             KhotwaSectionCard(
               title: '١. مصدر الخطة',
-              subtitle: 'اختاري ملف الطالب ثم تقييمًا راجعتِه واعتمدتِه.',
+              subtitle: guided
+                  ? 'راجعي المصدر. لتغييره عودي إلى سجل التقييمات.'
+                  : 'اختاري ملف الطالب ثم تقييمًا راجعتِه واعتمدتِه.',
               icon: Icons.fact_check_outlined,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  DropdownButtonFormField<String>(
-                    key: ValueKey('student-$validStudent'),
-                    initialValue: validStudent,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'ملف الطالب المجهّل',
+                  if (guided) ...[
+                    Text(
+                      '${students.first.code} • ${sources[validAssessment] ?? "تقييم غير متاح"}',
                     ),
-                    items: students
-                        .map(
-                          (s) => DropdownMenuItem(
-                            value: s.id,
-                            child: Text(s.code),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: _busy || !_storageReady
-                        ? null
-                        : (id) => _change(() {
-                            _studentId = id;
-                            _assessmentId = null;
-                            _skills = [];
-                            _selectedLevels = {};
-                            final student = students
-                                .where((s) => s.id == id)
-                                .firstOrNull;
-                            if (student != null) {
-                              _weeks = student.proposedDurationWeeks;
-                              _sessions = student.sessionsPerWeek;
-                            }
-                          }),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    key: ValueKey('assessment-$validAssessment'),
-                    initialValue: validAssessment,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'تقييم معتمد مصدرًا للأداء',
+                    TextButton(
+                      onPressed: () => Navigator.maybePop(context),
+                      child: const Text('العودة إلى ملف الطالب'),
                     ),
-                    items: sources.entries
-                        .map(
-                          (a) => DropdownMenuItem(
-                            value: a.key,
-                            child: Text(a.value),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: _busy || !_storageReady
-                        ? null
-                        : _chooseAssessment,
-                  ),
+                  ] else ...[
+                    DropdownButtonFormField<String>(
+                      key: ValueKey('student-$validStudent'),
+                      initialValue: validStudent,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'ملف الطالب المجهّل',
+                      ),
+                      items: students
+                          .map(
+                            (s) => DropdownMenuItem(
+                              value: s.id,
+                              child: Text(s.code),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: _busy || !_storageReady
+                          ? null
+                          : (id) => _change(() {
+                              _studentId = id;
+                              _assessmentId = null;
+                              _skills = [];
+                              _selectedLevels = {};
+                              final student = students
+                                  .where((s) => s.id == id)
+                                  .firstOrNull;
+                              if (student != null) {
+                                _weeks = student.proposedDurationWeeks;
+                                _sessions = student.sessionsPerWeek;
+                              }
+                            }),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      key: ValueKey('assessment-$validAssessment'),
+                      initialValue: validAssessment,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'تقييم معتمد مصدرًا للأداء',
+                      ),
+                      items: sources.entries
+                          .map(
+                            (a) => DropdownMenuItem(
+                              value: a.key,
+                              child: Text(a.value),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: _busy || !_storageReady
+                          ? null
+                          : _chooseAssessment,
+                    ),
+                  ],
                   if (sources.isEmpty)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 12),
@@ -637,19 +728,29 @@ class _PlansScreenState extends State<PlansScreen> {
             ),
             if (_skills.isNotEmpty)
               KhotwaSectionCard(
-                title: '٢. مهارات موثّقة ومستويات تختارينها',
+                title: '٢. راجعي المهارات المقترحة',
                 icon: Icons.checklist_rounded,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const Text(
-                      'اختاري المهارات الموثقة التي ستُرسل. مستويات التقييم الحر تبقى كما اعتمدتها؛ وتحتاج التسميات التعليمية المخصصة مراجعةً وتأكيدًا إضافيين. لا تُرسل الإجابات الخام أو ملاحظات التقييم.',
+                      'عدّلي مستوى مهارات البطاقات أو استبعديها. لتصحيح مستوى معتمد في التقييم الأولي، أنشئي تقييمًا جديدًا من الملف. تبقى أدلة البنود على الجهاز أثناء التوليد.',
                     ),
                     for (final skill in _skills)
                       Padding(
                         padding: const EdgeInsets.only(top: 12),
-                        child: skill.assessedLevel != null
-                            ? CheckboxListTile(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(_evidence(skill).summary),
+                            const SizedBox(height: 8),
+                            if (skill.assessedLevel != null &&
+                                _evidence(skill).level == null)
+                              Text(
+                                'استُبعدت ${skill.label}. راجعي التقييم المعتمد.',
+                              )
+                            else if (skill.assessedLevel != null)
+                              CheckboxListTile(
                                 key: ValueKey('include-skill-${skill.id}'),
                                 contentPadding: EdgeInsets.zero,
                                 value: _selectedLevels.containsKey(skill.id),
@@ -668,14 +769,17 @@ class _PlansScreenState extends State<PlansScreen> {
                                         }
                                       }),
                               )
-                            : DropdownButtonFormField<String>(
+                            else ...[
+                              Text(skill.label),
+                              DropdownButtonFormField<String>(
                                 key: ValueKey(
                                   '${skill.id}-${_selectedLevels[skill.id]}',
                                 ),
                                 initialValue: _selectedLevels[skill.id],
+                                itemHeight: null,
                                 isExpanded: true,
-                                decoration: InputDecoration(
-                                  labelText: skill.label,
+                                decoration: const InputDecoration(
+                                  labelText: 'المستوى',
                                 ),
                                 items: [
                                   const DropdownMenuItem(
@@ -702,6 +806,9 @@ class _PlansScreenState extends State<PlansScreen> {
                                         }
                                       }),
                               ),
+                            ],
+                          ],
+                        ),
                       ),
                     if (_skills.any(
                       (skill) =>
@@ -821,9 +928,19 @@ class _PlansScreenState extends State<PlansScreen> {
                             _sendConfirmed = false;
                           }),
                   ),
+                  if (_localSaved)
+                    const Text('مدخلات الخطة محفوظة على هذا الجهاز فقط.'),
+                  if (blocker != null) Text(blocker),
+                  if (validAssessment != null && _skills.isEmpty)
+                    TextButton(
+                      onPressed: _busy || !_storageReady ? null : _refresh,
+                      child: const Text('إعادة تحميل المهارات'),
+                    ),
+
                   FilledButton.icon(
                     onPressed:
-                        _busy ||
+                        blocker != null ||
+                            _busy ||
                             !_storageReady ||
                             validAssessment == null ||
                             !_synthetic
@@ -897,7 +1014,7 @@ class _PlansScreenState extends State<PlansScreen> {
               value: _sendConfirmed,
               contentPadding: EdgeInsets.zero,
               title: const Text(
-                'راجعت هذه الحقول تحديدًا وأوافق على إرسالها لتوليد مسودة مقترحة.',
+                'أؤكد المهارات ومستوياتها بعد مراجعة هذه الحقول وأوافق على إرسالها لتوليد مسودة مقترحة.',
               ),
               onChanged: _busy || !_storageReady
                   ? null
@@ -914,13 +1031,14 @@ class _PlansScreenState extends State<PlansScreen> {
               key: const Key('generate-plan'),
               onPressed:
                   _busy ||
+                      validAssessment == null ||
                       !_sendConfirmed ||
                       !_synthetic ||
                       (preview.hasCustomLabels && !_customLabelsConfirmed)
                   ? null
                   : _generate,
               icon: const Icon(Icons.auto_awesome_outlined),
-              label: const Text('إرسال وتوليد مسودة / إعادة محاولة الطلب نفسه'),
+              label: const Text('توليد مسودة للمراجعة'),
             ),
           ],
           if (_operationId != null)

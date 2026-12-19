@@ -1,5 +1,16 @@
 # Khotwa execution status
 
+## 2026-12-19 — مسار الطالب ومراجعة الدليل
+
+فرع feat/fnd-03-guided-plan من c18e4ec. متابعة جزئية لـ FR-32 وFR-33 وFR-35 وFR-36 في Flutter فقط.
+
+- افتحي ملف الطالب ثم إجراء إعداد الخطة، أو اختاري تقييمًا محددًا من السجل. يظهر تاريخ التقييم ورقم نموذج البطاقة ونتيجة كل بند مرتبط. يعكس الربط فهرس الخادم في backend/src/ai/catalog.ts ويجب مراجعته مع أي تغيير للفهرس.
+- لا يحوّل التطبيق صحة الإجابة أو عدد المهام إلى مستوى. ينقل المستوى المعتمد المطابق فقط، ويترك دليل البطاقة الناقص أو المتعارض للمراجعة. يمكن تعديل مستوى البطاقة أو حذف المهارة من الإرسال. التقييم الأولي المعتمد ثابت حسب عقد الخادم، وتصحيحه يتطلب إعادة تقييم. مسودة المسار محلية لكل حساب وطالب وتقييم. تبقى النسخة القديمة محفوظة وتُقرأ عند تطابق المصدر.
+- تؤكد المختصة المهارات في المعاينة ثم تطلب المسودة. تبقى أدلة البنود خارج طلب التوليد. لا اعتماد تلقائي. يظل سياق الخطة ظاهرًا في النشاط والجلسة والتقرير، ويمكن تسجيل جلسة أخرى من اللوحة.
+- تحقق محلي ببيانات اصطناعية عبر flutter pub get --offline وflutter analyze --no-pub وdart format --output=none --set-exit-if-changed . واختبارات guided_plan_test.dart الأربعة. شمل فتح ملف الطالب والمعاينة وتوليد مسودة باستجابة محلية وعزل اختيارات تقييمين وطالبين وعرض المهارات بعرض 320 وتكبير النص 200%.
+- نجحت اختبارات flutter test --no-pub --concurrency=2 --reporter expanded وعددها 188. نجح scripts/validate_planning.py وفحص git diff --check.
+- لم يُجر اختبار حي لـ Gemini أو على جهاز أو محاكي أو تصدير فعلي خلال هذه الجولة. لا نشر ولا تغيير للخادم. لا تزال مراجعة المختصة واختبارات الأجهزة مطلوبة.
+
 ## 2026-12-19 — Neon staging
 
 Render API live at edc4153. Active database verified on Neon khotwa-staging, PostgreSQL 17 Frankfurt, both Prisma migrations finished. Synthetic signup 201, matching Neon row count 1, login/me/records 200, cleanup 204, revoked session 401 and matching Neon row count 0. No recovery of the expired November database. December Render database left intact. DATABASE_URL is now externally managed to preserve Neon across future Blueprint syncs.
