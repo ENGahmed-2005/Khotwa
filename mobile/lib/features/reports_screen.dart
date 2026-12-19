@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../core/auth_state.dart';
 import '../core/feature_api.dart';
 import '../core/share_export.dart';
+import '../core/workflow_draft_store.dart';
 import '../widgets/common.dart';
 import '../widgets/khotwa_ui.dart';
 import 'plans_screen.dart';
@@ -17,10 +18,12 @@ class ReportsScreen extends StatefulWidget {
     required this.auth,
     this.api,
     this.draftStore,
+    this.planContextId,
   });
   final AuthState auth;
   final FeatureApi? api;
   final FeatureDraftStore? draftStore;
+  final String? planContextId;
   @override
   State<ReportsScreen> createState() => _ReportsScreenState();
 }
@@ -55,7 +58,18 @@ class _ReportsScreenState extends State<ReportsScreen> {
     super.initState();
     _api = widget.api ?? FeatureApi(widget.auth);
     _store =
-        widget.draftStore ?? FeatureDraftStore(widget.auth, 'report-inputs');
+        widget.draftStore ??
+        FeatureDraftStore(
+          widget.auth,
+          'report-inputs',
+          store: widget.planContextId == null
+              ? null
+              : WorkflowDraftStore(
+                  widget.auth,
+                  widget.auth.records!,
+                  'workflow-report:${widget.planContextId}',
+                ),
+        );
     _end = _date(DateTime.now());
     _start = _date(DateTime.now().subtract(const Duration(days: 30)));
     unawaited(_initialize());
@@ -89,7 +103,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
       _start = data['periodStart'] as String? ?? _start;
       _end = data['periodEnd'] as String? ?? _end;
       _includeGrade = data['includeGrade'] == true;
-      _selected.addAll(List<String>.from(data['selected'] as List? ?? []));
+      if (widget.planContextId == null) {
+        _selected.addAll(List<String>.from(data['selected'] as List? ?? []));
+      } else {
+        _plans.retainWhere((p) => p['id'] == widget.planContextId);
+        if (_plans.isNotEmpty) _selected.add(widget.planContextId!);
+      }
       if (!_types.containsKey(_type) ||
           !['pdf', 'docx'].contains(_format) ||
           DateTime.tryParse(_start) == null ||
@@ -155,12 +174,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final responses = await Future.wait([
       _api.json('GET', '/v1/records?kind=plan'),
       _api.json('GET', '/v1/reports/settings'),
-      _api.json('GET', '/v1/reports/exports'),
+      if (widget.planContextId == null) _api.json('GET', '/v1/reports/exports'),
     ]);
     _plans = [
       for (final item in responses[0]['records'] as List)
         if ((item as Map)['deletedAt'] == null &&
-            (item['data'] as Map)['status'] == 'approved')
+            (item['data'] as Map)['status'] == 'approved' &&
+            (widget.planContextId == null ||
+                item['id'] == widget.planContextId))
           Map<String, dynamic>.from(item),
     ];
     final settings = Map<String, dynamic>.from(responses[1]['settings'] as Map);
@@ -172,10 +193,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
       _revision = responses[1]['revision'] as int;
     }
     _exports = [
-      for (final item in responses[2]['exports'] as List)
-        Map<String, dynamic>.from(item as Map),
+      if (widget.planContextId == null)
+        for (final item in responses[2]['exports'] as List)
+          Map<String, dynamic>.from(item as Map),
     ];
     _selected.removeWhere((id) => !_plans.any((plan) => plan['id'] == id));
+    if (widget.planContextId != null && _plans.isNotEmpty) {
+      _selected.add(widget.planContextId!);
+    }
     await _save();
   }
 
@@ -288,7 +313,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final students = plans
         .map((plan) => (plan['data'] as Map)['studentId'])
         .toSet();
-    if (students.length != plans.length) {
+    if (plans.isEmpty || students.length != plans.length) {
       throw StateError(
         'اختاري خطة واحدة لكل طالب في الدفعة لمنع الخلط بين الإصدارات.',
       );
@@ -305,11 +330,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
           });
     _lastSerial = document.serial;
     if (mounted) await shareExport(context, document, auth: widget.auth);
-    final history = await _api.json('GET', '/v1/reports/exports');
-    _exports = [
-      for (final item in history['exports'] as List)
-        Map<String, dynamic>.from(item as Map),
-    ];
+    if (widget.planContextId == null) {
+      final history = await _api.json('GET', '/v1/reports/exports');
+      _exports = [
+        for (final item in history['exports'] as List)
+          Map<String, dynamic>.from(item as Map),
+      ];
+    }
     await _save();
   }
 
@@ -473,7 +500,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   subtitle: Text(
                     'الإصدار ${(plan['data'] as Map)['version']} · ${(plan['data'] as Map)['content']['generalGoal']}',
                   ),
-                  onChanged: _busy
+                  onChanged: _busy || widget.planContextId != null
                       ? null
                       : (value) => _edit(() {
                           if (value == true) {
@@ -595,8 +622,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
             ],
           ),
         ),
-        const SectionHeading('سجل التصدير'),
-        if (_exports.isEmpty)
+        if (widget.planContextId == null) const SectionHeading('سجل التصدير'),
+        if (widget.planContextId == null && _exports.isEmpty)
           const KhotwaEmptyState(
             title: 'ستظهر تقاريرك هنا',
             message:

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/app_state.dart';
+import '../core/auth_state.dart';
 import '../core/form_draft.dart';
 import '../core/khotwa_theme.dart';
 import '../data/assessment_templates.dart';
@@ -12,10 +13,12 @@ import '../widgets/common.dart';
 import '../widgets/khotwa_ui.dart';
 import 'assessment_screen.dart';
 import 'initial_assessment_screen.dart';
+import 'student_workflow_panel.dart';
 
 class StudentsScreen extends StatefulWidget {
-  const StudentsScreen({super.key, required this.state});
+  const StudentsScreen({super.key, required this.state, this.auth});
   final AppState state;
+  final AuthState? auth;
 
   @override
   State<StudentsScreen> createState() => _StudentsScreenState();
@@ -33,8 +36,11 @@ class _StudentsScreenState extends State<StudentsScreen> {
   void _openStudent(StudentRecord student) => Navigator.push(
     context,
     MaterialPageRoute<void>(
-      builder: (_) =>
-          StudentDetailScreen(state: widget.state, studentId: student.id),
+      builder: (_) => StudentDetailScreen(
+        state: widget.state,
+        studentId: student.id,
+        auth: widget.auth,
+      ),
     ),
   );
 
@@ -677,9 +683,11 @@ class StudentDetailScreen extends StatelessWidget {
     super.key,
     required this.state,
     required this.studentId,
+    this.auth,
   });
   final AppState state;
   final String studentId;
+  final AuthState? auth;
 
   Future<void> _startAssessment(
     BuildContext context,
@@ -737,7 +745,17 @@ class StudentDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: state,
     builder: (context, _) {
-      final student = state.studentById(studentId);
+      final student = state.students
+          .where((s) => s.id == studentId)
+          .firstOrNull;
+      if (student == null) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('ملف الطالب')),
+          body: const Center(
+            child: Text('هذا الملف لم يعد متاحًا في هذا الحساب.'),
+          ),
+        );
+      }
       final assessments = state.assessmentsFor(studentId);
       final initials = state.initialAssessmentsFor(studentId);
       return Scaffold(
@@ -749,6 +767,38 @@ class StudentDetailScreen extends StatelessWidget {
               padding: const EdgeInsets.all(18),
               children: [
                 const PrototypeNote(),
+                if (auth?.records == state)
+                  StudentWorkflowPanel(
+                    state: state,
+                    auth: auth!,
+                    student: student,
+                    openProfile: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => StudentFormScreen(
+                          state: state,
+                          studentId: studentId,
+                        ),
+                      ),
+                    ),
+                    openAssessment: (id, initial) {
+                      if (id == null) return _startInitial(context);
+                      return Navigator.push<void>(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => initial
+                              ? InitialAssessmentScreen(
+                                  state: state,
+                                  assessmentId: id,
+                                )
+                              : AssessmentScreen(
+                                  state: state,
+                                  assessmentId: id,
+                                ),
+                        ),
+                      );
+                    },
+                  ),
                 const KhotwaPageIntro(
                   title: 'ملف الطالب',
                   description:

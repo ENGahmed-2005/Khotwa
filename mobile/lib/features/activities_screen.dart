@@ -4,9 +4,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
+import '../core/api_client.dart';
 import '../core/auth_state.dart';
 import '../core/feature_api.dart';
 import '../core/share_export.dart';
+import '../core/workflow_draft_store.dart';
 import '../widgets/common.dart';
 
 class ActivitiesScreen extends StatefulWidget {
@@ -15,10 +17,12 @@ class ActivitiesScreen extends StatefulWidget {
     required this.auth,
     this.api,
     this.draftStore,
+    this.planContextId,
   });
   final AuthState auth;
   final FeatureApi? api;
   final FeatureDraftStore? draftStore;
+  final String? planContextId;
   @override
   State<ActivitiesScreen> createState() => _ActivitiesScreenState();
 }
@@ -79,6 +83,10 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
       _synthetic = false,
       _confirmed = false;
   Map<String, dynamic>? _preview;
+  final _previewAnchor = GlobalKey();
+  String? _inlineStatus;
+  bool _inlineError = false;
+  String? _generationNotice;
 
   Map<String, dynamic>? get _plan =>
       _plans.where((p) => p['id'] == _planId).firstOrNull;
@@ -96,7 +104,18 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
     super.initState();
     _api = widget.api ?? FeatureApi(widget.auth);
     _store =
-        widget.draftStore ?? FeatureDraftStore(widget.auth, 'activity-inputs');
+        widget.draftStore ??
+        FeatureDraftStore(
+          widget.auth,
+          'activity-inputs',
+          store: widget.planContextId == null
+              ? null
+              : WorkflowDraftStore(
+                  widget.auth,
+                  widget.auth.records!,
+                  'workflow-activity:${widget.planContextId}',
+                ),
+        );
     unawaited(_initialize());
   }
 
@@ -118,7 +137,7 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
       _toolsRevision = data['toolsRevision'] as int? ?? 0;
       _configured = data['configured'] == true;
       _toolsDirty = data['toolsDirty'] == true;
-      _planId = data['planId'] as String?;
+      _planId = widget.planContextId ?? data['planId'] as String?;
       _goalId = data['goalId'] as String?;
       _domain = data['domain'] as String? ?? _domain;
       _type = data['type'] as String? ?? _type;
@@ -176,6 +195,9 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
   void _edit(VoidCallback action) {
     setState(() {
       action();
+      _inlineStatus = null;
+      _generationNotice = null;
+      _inlineError = false;
       _preview = null;
       _operationId = null;
       _confirmed = false;
@@ -215,12 +237,17 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
     _plans = [
       for (final item in responses[0]['records'] as List)
         if ((item as Map)['deletedAt'] == null &&
-            (item['data'] as Map)['status'] == 'approved')
+            (item['data'] as Map)['status'] == 'approved' &&
+            (widget.planContextId == null ||
+                item['id'] == widget.planContextId))
           Map<String, dynamic>.from(item),
     ];
     _activities = [
       for (final item in responses[1]['records'] as List)
-        if ((item as Map)['deletedAt'] == null) Map<String, dynamic>.from(item),
+        if ((item as Map)['deletedAt'] == null &&
+            (widget.planContextId == null ||
+                (item['data'] as Map)['planId'] == widget.planContextId))
+          Map<String, dynamic>.from(item),
     ];
     if (!_toolsDirty) {
       final savedTools = [
@@ -238,11 +265,14 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
         ..clear()
         ..addAll(savedTools.map((tool) => tool['id'] as String));
     }
+    _planId = widget.planContextId ?? _planId;
     if (_plan == null) {
       _planId = null;
       _goalId = null;
       _preview = null;
       _confirmed = false;
+    } else if (_goalId == null && _goals.length == 1) {
+      _goalId = _goals.single['id'] as String;
     }
     await _save();
   }
@@ -269,28 +299,104 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
     _preview = null;
     _confirmed = false;
     await _save();
+    _inlineError = false;
+    _inlineStatus =
+        'حُفظ ملف الأدوات. يمكنك الآن مراجعة بقية متطلبات المعاينة.';
+  }
+
+  String? get _previewBlocker {
+    if (_planData == null) return 'اختاري خطة معتمدة.';
+    if (!_goals.any((g) => g['id'] == _goalId)) {
+      return 'اختاري هدفًا من الخطة المعتمدة.';
+    }
+    if (_selectedTools.isEmpty) return 'اختاري أداة واحدة على الأقل.';
+    if (!_configured || _toolsDirty) {
+      return 'احفظي الأدوات المتاحة أولًا باختيار «تأكيد وحفظ الأدوات المتاحة».';
+    }
+    if (_minutes < 1 || _minutes > 180) {
+      return 'أدخلي مدة من دقيقة إلى 180 دقيقة.';
+    }
+    if (!_reviewed || !_synthetic) {
+      return 'أكّدي مراجعة الخصوصية واستخدام البيانات الاصطناعية.';
+    }
+    final id = _planData!['studentId'];
+    final state = widget.auth.records;
+    if (id is! String ||
+        state == null ||
+        !state.students.any((s) => s.id == id) ||
+        state.stateFor(id) != 'synced') {
+      return 'ملف هذا الطالب غير متزامن. راجعي حالة المزامنة قبل معاينة الحقول.';
+    }
+    return null;
+  }
+
+  String _previewError(Object error) {
+    if (error is! ApiException) return 'تعذّرت المعاينة. لم يُرسل طلب توليد.';
+    return switch (error.code) {
+      'TOOLS_NOT_READY' || 'TOOLS_CHANGED' =>
+        'احفظي ملف الأدوات وراجعي الاختيار قبل إنشاء معاينة جديدة.',
+      'SOURCE_NOT_READY' ||
+      'NOT_FOUND' => 'راجعي مزامنة ملف الطالب واعتماد الخطة والهدف.',
+      'AI_DISABLED' => 'ميزة الأنشطة غير مفعّلة على الخادم.',
+      'connection_timeout' =>
+        'تأخرت استجابة الخادم للمعاينة. تحقّقي من الاتصال؛ لم يُطلب توليد.',
+      _ =>
+        'تعذّرت معاينة الحقول. راجعي الاتصال ومدخلات النشاط؛ لم يُطلب توليد.',
+    };
+  }
+
+  Future<void> _previewFromButton() async {
+    if (_busy || !_storageReady) return;
+    final blocker = _previewBlocker;
+    if (blocker != null) {
+      setState(() {
+        _inlineStatus = blocker;
+        _inlineError = true;
+      });
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _inlineError = false;
+      _confirmed = false;
+      _inlineStatus = 'جارٍ تجهيز المعاينة فقط. لم يُرسل طلب توليد.';
+    });
+    try {
+      await _makePreview();
+      if (!mounted) return;
+      setState(
+        () => _inlineStatus = 'المعاينة جاهزة. راجعي الحقول قبل إرسالها.',
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final anchor = _previewAnchor.currentContext;
+        if (mounted && anchor != null) {
+          unawaited(
+            Scrollable.ensureVisible(
+              anchor,
+              duration: const Duration(milliseconds: 200),
+              alignment: .1,
+            ),
+          );
+        }
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _inlineError = true;
+          _inlineStatus = _previewError(e);
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _makePreview() async {
-    if (_planData == null ||
-        _goalId == null ||
-        !_reviewed ||
-        !_synthetic ||
-        !_configured ||
-        _selectedTools.isEmpty ||
-        _minutes < 1 ||
-        _minutes > 180) {
-      throw StateError(
-        'اختاري هدفًا معتمدًا والأدوات واحفظي ملفها، وحددي مدة 1–180 دقيقة وأكّدي مراجعة الخصوصية والبيانات الاصطناعية.',
-      );
-    }
+    final blocker = _previewBlocker;
+    if (blocker != null) throw StateError(blocker);
     final studentId = _planData!['studentId'] as String;
-    final student = widget.auth.records!.students
-        .where((s) => s.id == studentId)
-        .firstOrNull;
-    if (student == null) {
-      throw StateError('زامني ملف الطالب المرتبط بهذه الخطة أولًا.');
-    }
+    final student = widget.auth.records!.studentById(studentId);
     await _save();
     _preview = await _api.json(
       'POST',
@@ -313,6 +419,32 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
     _operationId = const Uuid().v4();
     _confirmed = false;
     await _save();
+  }
+
+  Future<void> _generateFromButton() async {
+    if (_busy || !_storageReady || !_confirmed) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _generationNotice = 'جارٍ إعداد مسودة النشاط؛ لا تعيدي الإرسال.';
+    });
+    try {
+      await _generate();
+      if (mounted) {
+        setState(
+          () => _generationNotice = 'حُفظت مسودة النشاط. راجعيها قبل الاعتماد.',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => _generationNotice =
+              'لم يتأكد حفظ المسودة. استعلمي عن نتيجة نفس الطلب قبل إعادة الإرسال.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _generate() async {
@@ -675,13 +807,31 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
               : (value) => setState(() => _synthetic = value ?? false),
           title: const Text('أستخدم بيانات تجربة اصطناعية فقط.'),
         ),
+        if (_inlineStatus != null || (_storageReady && _previewBlocker != null))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                _inlineStatus ?? _previewBlocker!,
+                key: const ValueKey('activity-preview-feedback'),
+                style: _inlineError
+                    ? TextStyle(color: Theme.of(context).colorScheme.error)
+                    : null,
+              ),
+            ),
+          ),
         FilledButton(
-          onPressed: _busy || !_storageReady ? null : () => _run(_makePreview),
+          onPressed: _busy || !_storageReady ? null : _previewFromButton,
           child: const Text('معاينة الحقول قبل الإرسال'),
         ),
         if (_preview != null) ...[
           const SizedBox(height: 16),
-          const SectionHeading('الحمولة التي ستُرسل إلى المولّد'),
+          Semantics(
+            key: _previewAnchor,
+            header: true,
+            child: const SectionHeading('الحمولة التي ستُرسل إلى المولّد'),
+          ),
           SelectableText(
             const JsonEncoder.withIndent('  ').convert(_preview!['payload']),
             textDirection: TextDirection.rtl,
@@ -696,9 +846,13 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
             ),
           ),
           FilledButton(
-            onPressed: _busy || !_confirmed ? null : () => _run(_generate),
+            onPressed: _busy || !_confirmed || !_reviewed || !_synthetic
+                ? null
+                : _generateFromButton,
             child: const Text('توليد المسودة / استعادة نتيجة المحاولة'),
           ),
+          if (_generationNotice != null)
+            Semantics(liveRegion: true, child: Text(_generationNotice!)),
         ],
         if (_operationId != null)
           Wrap(

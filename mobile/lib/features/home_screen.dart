@@ -189,7 +189,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: _tab == 0
                       ? _dashboard()
                       : _tab == 1
-                      ? StudentsScreen(state: widget.state)
+                      ? StudentsScreen(state: widget.state, auth: widget.auth)
                       : _syncPanel(),
                 ),
               ],

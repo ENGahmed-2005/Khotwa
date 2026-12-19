@@ -14,8 +14,14 @@ import 'plans_screen.dart';
 import 'students_screen.dart';
 
 class SessionsScreen extends StatefulWidget {
-  const SessionsScreen({super.key, required this.auth});
+  const SessionsScreen({
+    super.key,
+    required this.auth,
+    this.studentContextId,
+    this.planContextId,
+  });
   final AuthState auth;
+  final String? studentContextId, planContextId;
   @override
   State<SessionsScreen> createState() => _SessionsScreenState();
 }
@@ -96,7 +102,9 @@ class _SessionsScreenState extends State<SessionsScreen> {
     _ownerId = _state.ownerId;
     _formDraft = FormDraftController(
       state: _state,
-      key: 'session-batch',
+      key: widget.planContextId == null
+          ? 'session-batch'
+          : 'session-batch:${widget.planContextId}',
       isCurrentOwner: () => widget.auth.ownerId == _ownerId,
       validate: (value) =>
           educationalTextIssue([
@@ -141,7 +149,10 @@ class _SessionsScreenState extends State<SessionsScreen> {
             'تعذّر فتح مسودة دفعة الجلسات. بقيت محفوظة؛ يمكن إلغاؤها صراحةً.';
       }
     }
+    _studentId = widget.studentContextId ?? _studentId;
+    _planId = widget.planContextId ?? _planId;
     for (final row in _inputs) {
+      row.goalId ??= _singleContextGoal;
       _watch(row);
     }
     _refresh();
@@ -169,7 +180,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
   }
 
   void _addRow() {
-    final row = _SessionInput();
+    final row = _SessionInput()..goalId = _singleContextGoal;
     _watch(row);
     _edit(() => _inputs.add(row));
   }
@@ -181,6 +192,17 @@ class _SessionsScreenState extends State<SessionsScreen> {
       row.dispose();
     }
     super.dispose();
+  }
+
+  String? get _singleContextGoal {
+    if (widget.planContextId == null) return null;
+    final plan = _state.plans
+        .where(
+          (p) => p.id == _planId && p.studentId == _studentId && p.approved,
+        )
+        .firstOrNull;
+    final goals = plan?.content['goals'] as List?;
+    return goals?.length == 1 ? (goals!.single as Map)['id'] as String : null;
   }
 
   Future<void> _refresh() async {
@@ -195,6 +217,9 @@ class _SessionsScreenState extends State<SessionsScreen> {
       ).plans();
       if (!_formDraft.current) return;
       await _state.cachePlanRecords(plans);
+      for (final row in _inputs) {
+        row.goalId ??= _singleContextGoal;
+      }
     } catch (_) {
       _error =
           'تعذّر تحديث الخطط. يمكن استخدام النسخ المعتمدة المحفوظة على هذا الجهاز.';
@@ -315,9 +340,20 @@ class _SessionsScreenState extends State<SessionsScreen> {
   @override
   Widget build(BuildContext context) {
     final state = _state;
-    final students = state.students;
+    final students = state.students
+        .where(
+          (s) =>
+              widget.studentContextId == null ||
+              s.id == widget.studentContextId,
+        )
+        .toList();
     final plans = state.plans
-        .where((p) => p.approved && p.studentId == _studentId)
+        .where(
+          (p) =>
+              p.approved &&
+              p.studentId == _studentId &&
+              (widget.planContextId == null || p.id == widget.planContextId),
+        )
         .toList();
     final selected = plans.where((p) => p.id == _planId).firstOrNull;
     final goals = ((selected?.content['goals'] as List?) ?? [])

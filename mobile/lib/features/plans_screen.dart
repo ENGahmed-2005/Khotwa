@@ -8,6 +8,7 @@ import '../core/auth_state.dart';
 import '../core/khotwa_theme.dart';
 import '../core/plan_api.dart';
 import '../core/secure_local_store.dart';
+import '../core/workflow_draft_store.dart';
 import '../models/assessment.dart';
 import '../widgets/common.dart';
 import '../widgets/khotwa_ui.dart';
@@ -21,10 +22,13 @@ class PlansScreen extends StatefulWidget {
     required this.auth,
     this.planApi,
     this.draftStore,
+    this.studentContextId,
+    this.assessmentContextId,
   });
   final AuthState auth;
   final PlanApi? planApi;
   final LocalStore? draftStore;
+  final String? studentContextId, assessmentContextId;
   @override
   State<PlansScreen> createState() => _PlansScreenState();
 }
@@ -53,6 +57,13 @@ class _PlansScreenState extends State<PlansScreen> {
   bool _customSkillsReviewed = false, _customLabelsConfirmed = false;
   String? _error, _studentId, _assessmentId, _operationId;
   List<PlanRecord> _plans = [];
+  List<PlanRecord> get _visiblePlans => _plans
+      .where(
+        (p) =>
+            widget.studentContextId == null ||
+            p.studentId == widget.studentContextId,
+      )
+      .toList();
   List<PlanSkill> _skills = [];
   Map<String, String> _selectedLevels = {};
   Set<String> _availableTools = _tools.keys.toSet();
@@ -81,7 +92,13 @@ class _PlansScreenState extends State<PlansScreen> {
       }
       _store =
           widget.draftStore ??
-          await widget.auth.storeForOwner('$ownerId-plan-inputs');
+          (widget.studentContextId == null
+              ? await widget.auth.storeForOwner('$ownerId-plan-inputs')
+              : WorkflowDraftStore(
+                  widget.auth,
+                  widget.auth.records!,
+                  'workflow-plan:${widget.studentContextId}',
+                ));
       final saved = await _store!.read();
       if (saved != null) {
         final data = jsonDecode(saved) as Map<String, dynamic>;
@@ -119,6 +136,12 @@ class _PlansScreenState extends State<PlansScreen> {
             )
             .toList();
       }
+      if (widget.studentContextId != null) {
+        _studentId = widget.studentContextId;
+        if (_preview == null && _operationId == null) {
+          _assessmentId ??= widget.assessmentContextId;
+        }
+      }
       _storageReady = true;
       if (mounted) {
         setState(() {});
@@ -151,7 +174,7 @@ class _PlansScreenState extends State<PlansScreen> {
       'tools': _availableTools.toList(),
       'preview': _preview?.toJson(),
       'operationId': _operationId,
-      'plans': _plans.map((p) => p.envelope).toList(),
+      'plans': _visiblePlans.map((p) => p.envelope).toList(),
     });
     final write = _writes.then((_) {
       if (widget.auth.ownerId != _ownerId) {
@@ -453,7 +476,13 @@ class _PlansScreenState extends State<PlansScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final students = widget.auth.records?.students ?? [];
+    final students = (widget.auth.records?.students ?? [])
+        .where(
+          (s) =>
+              widget.studentContextId == null ||
+              s.id == widget.studentContextId,
+        )
+        .toList();
     final sources = <String, String>{
       for (final a in widget.auth.records?.assessments ?? <AssessmentRecord>[])
         if (a.studentId == _studentId && a.status == AssessmentStatus.approved)
@@ -494,12 +523,12 @@ class _PlansScreenState extends State<PlansScreen> {
             runSpacing: 8,
             children: [
               Chip(
-                label: Text('${_plans.length} خطة محفوظة'),
+                label: Text('${_visiblePlans.length} خطة محفوظة'),
                 avatar: const Icon(Icons.folder_outlined, size: 18),
               ),
               Chip(
                 label: Text(
-                  '${_plans.where((plan) => plan.approved).length} معتمدة',
+                  '${_visiblePlans.where((plan) => plan.approved).length} معتمدة',
                 ),
                 avatar: const Icon(Icons.verified_outlined, size: 18),
               ),
@@ -874,6 +903,13 @@ class _PlansScreenState extends State<PlansScreen> {
                   ? null
                   : (v) => setState(() => _sendConfirmed = v ?? false),
             ),
+            if (_busy && _sendConfirmed)
+              Semantics(
+                liveRegion: true,
+                child: const Text(
+                  'جارٍ إعداد المسودة. لا حاجة لإرسال الطلب مرة أخرى.',
+                ),
+              ),
             FilledButton.icon(
               key: const Key('generate-plan'),
               onPressed:
@@ -902,14 +938,14 @@ class _PlansScreenState extends State<PlansScreen> {
               ],
             ),
           const SectionHeading('الخطط المحفوظة'),
-          if (_plans.isEmpty)
+          if (_visiblePlans.isEmpty)
             const KhotwaEmptyState(
               title: 'لا توجد خطط محفوظة بعد',
               message:
                   'ستظهر هنا المسودات والخطط المعتمدة بعد إعدادها، لتراجعيها وتتابعي العمل عليها.',
               icon: Icons.assignment_outlined,
             ),
-          for (final plan in _plans)
+          for (final plan in _visiblePlans)
             _planCard(
               plan,
               students
