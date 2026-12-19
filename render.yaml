@@ -4,7 +4,7 @@ services:
     name: khotwa-api-staging
     runtime: docker
     repo: https://github.com/ENGahmed-2005/Khotwa
-    branch: feat/fnd-02-foundation
+    branch: feat/fnd-02-staging-dec19
     plan: free
     region: frankfurt
     dockerfilePath: ./backend/Dockerfile
@@ -14,7 +14,7 @@ services:
     envVars:
       - key: DATABASE_URL
         fromDatabase:
-          name: khotwa-staging-db
+          name: khotwa-staging-dec19
           property: connectionString
       - key: STORAGE_KEY
         generateValue: true
@@ -35,7 +35,7 @@ services:
       - key: SMTP_ENABLED
         value: 'false'
 databases:
-  - name: khotwa-staging-db
+  - name: khotwa-staging-dec19
     plan: free
     region: frankfurt
     postgresMajorVersion: '17'
