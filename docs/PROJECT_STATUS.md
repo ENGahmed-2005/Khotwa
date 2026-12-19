@@ -1,5 +1,9 @@
 # Khotwa execution status
 
+## 2026-12-19 — Neon staging
+
+Render API live at edc4153. Active database verified on Neon khotwa-staging, PostgreSQL 17 Frankfurt, both Prisma migrations finished. Synthetic signup 201, matching Neon row count 1, login/me/records 200, cleanup 204, revoked session 401 and matching Neon row count 0. No recovery of the expired November database. December Render database left intact. DATABASE_URL is now externally managed to preserve Neon across future Blueprint syncs.
+
 ## 2026-12-19 — SEC-01 and FND-03
 
 feat/sec-01-google-emailjs adds optional Android/iOS Google sign-in, password-confirmed account linking and server-side EmailJS reset delivery. Recovery form, compact sign-in and dashboard shortcuts with context-dependent actions updated. Google is an extension to FR-01 email accounts. See GOOGLE_EMAILJS_AR.md.
