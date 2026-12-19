@@ -125,11 +125,14 @@ class _AuthScreenState extends State<AuthScreen> {
 
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _verificationCode = TextEditingController();
   bool _register = false, _busy = false, _showPassword = false;
+  bool _confirmingEmail = false;
   @override
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _verificationCode.dispose();
     super.dispose();
   }
 
@@ -139,10 +142,21 @@ class _AuthScreenState extends State<AuthScreen> {
       await widget.auth.authenticate(
         email: _email.text,
         password: _password.text,
-        register: _register,
+        register: _register && !_confirmingEmail,
+        emailVerificationCode: _confirmingEmail
+            ? _verificationCode.text
+            : null,
       );
     } catch (e) {
       if (mounted) {
+        if (e is ApiException && e.code == 'EMAIL_VERIFICATION_REQUIRED') {
+          setState(() {
+            _register = false;
+            _confirmingEmail = true;
+            _verificationCode.clear();
+          });
+          return;
+        }
         if (e is ApiException && e.code == 'ACCOUNT_UNAVAILABLE') {
           setState(() => _register = false);
         }
@@ -152,6 +166,26 @@ class _AuthScreenState extends State<AuthScreen> {
       if (mounted) {
         setState(() => _busy = false);
       }
+    }
+  }
+
+  Future<void> _resendVerification() async {
+    setState(() => _busy = true);
+    try {
+      await widget.auth.resendEmailVerification(_email.text, _password.text);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'طُلب رمز جديد. راجعي البريد والوارد غير المرغوب فيه بعد دقيقة.',
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) showError(context, error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -220,17 +254,23 @@ class _AuthScreenState extends State<AuthScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          _register ? 'إنشاء حساب المختصة' : 'تسجيل الدخول',
+                          _confirmingEmail
+                              ? 'تأكيد البريد الإلكتروني'
+                              : _register
+                              ? 'إنشاء حساب المختصة'
+                              : 'تسجيل الدخول',
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                         const SizedBox(height: 5),
                         Text(
-                          _register
+                          _confirmingEmail
+                              ? 'افتحي رسالة خطوة والصقي رمز التأكيد هنا. يمكنكِ طلب رمز جديد بعد دقيقة.'
+                              : _register
                               ? 'ابدئي مساحة عمل خاصة بملفات طلابكِ.'
                               : 'أهلاً بعودتكِ. لنكمل من حيث توقفتِ.',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
-                        if (_googleEnabled) ...[
+                        if (_googleEnabled && !_confirmingEmail) ...[
                           const SizedBox(height: 16),
                           OutlinedButton(
                             onPressed: _busy ? null : _google,
@@ -250,16 +290,27 @@ class _AuthScreenState extends State<AuthScreen> {
                           child: TextButton(
                             onPressed: _busy
                                 ? null
-                                : () => setState(() => _register = !_register),
+                                : () => setState(() {
+                                    if (_confirmingEmail) {
+                                      _confirmingEmail = false;
+                                      _verificationCode.clear();
+                                    } else {
+                                      _register = !_register;
+                                    }
+                                  }),
                             child: Text(
-                              _register ? 'لدي حساب بالفعل' : 'إنشاء حساب جديد',
+                              _confirmingEmail
+                                  ? 'العودة إلى تسجيل الدخول'
+                                  : _register
+                                  ? 'لدي حساب بالفعل'
+                                  : 'إنشاء حساب جديد',
                             ),
                           ),
                         ),
                         const SizedBox(height: 12),
                         TextField(
                           controller: _email,
-                          enabled: !_busy,
+                          enabled: !_busy && !_confirmingEmail,
                           autocorrect: false,
                           keyboardType: TextInputType.emailAddress,
                           textInputAction: TextInputAction.next,
@@ -278,8 +329,12 @@ class _AuthScreenState extends State<AuthScreen> {
                           enableSuggestions: false,
                           obscureText: !_showPassword,
                           textDirection: TextDirection.ltr,
-                          textInputAction: TextInputAction.done,
-                          onSubmitted: _busy ? null : (_) => _submit(),
+                          textInputAction: _confirmingEmail
+                              ? TextInputAction.next
+                              : TextInputAction.done,
+                          onSubmitted: _busy || _confirmingEmail
+                              ? null
+                              : (_) => _submit(),
                           autofillHints: [
                             _register
                                 ? AutofillHints.newPassword
@@ -305,7 +360,28 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                           ),
                         ),
-                        if (!_register)
+                        if (_confirmingEmail) ...[
+                          const SizedBox(height: 18),
+                          TextField(
+                            controller: _verificationCode,
+                            enabled: !_busy,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            keyboardType: TextInputType.visiblePassword,
+                            textDirection: TextDirection.ltr,
+                            textInputAction: TextInputAction.done,
+                            onSubmitted: _busy ? null : (_) => _submit(),
+                            decoration: const InputDecoration(
+                              labelText: 'رمز تأكيد البريد',
+                              prefixIcon: Icon(Icons.mark_email_read_outlined),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: _busy ? null : _resendVerification,
+                            child: const Text('إعادة إرسال رمز التأكيد'),
+                          ),
+                        ],
+                        if (!_register && !_confirmingEmail)
                           Align(
                             alignment: AlignmentDirectional.centerEnd,
                             child: TextButton(
@@ -365,7 +441,13 @@ class _AuthScreenState extends State<AuthScreen> {
                                     ),
                                   ],
                                 )
-                              : Text(_register ? 'إنشاء الحساب' : 'ابدأ الآن'),
+                              : Text(
+                                  _confirmingEmail
+                                      ? 'تأكيد البريد'
+                                      : _register
+                                      ? 'إنشاء الحساب'
+                                      : 'ابدأ الآن',
+                                ),
                         ),
                       ],
                     ),

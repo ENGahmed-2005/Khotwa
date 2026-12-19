@@ -113,6 +113,74 @@ void main() {
     },
   );
 
+  testWidgets(
+    'new signup waits for email confirmation and can request a fresh code',
+    (tester) async {
+      tester.view.physicalSize = const Size(1000, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const credentials = {
+        'email': 'new@example.test',
+        'password': 'SyntheticPass123!',
+      };
+      final code = List.filled(43, 'a').join();
+      final requests = <String>[];
+      final auth = AuthState(
+        api: ApiClient(
+          baseUrl: 'https://example.test',
+          client: MockClient((request) async {
+            final path = request.url.path;
+            if (path == '/health') {
+              return http.Response('{"status":"ok","database":"ready"}', 200);
+            }
+            requests.add(path);
+            if (path == '/v1/auth/register') {
+              expect(jsonDecode(request.body), credentials);
+              return http.Response('{"verificationRequired":true}', 202);
+            }
+            if (path == '/v1/auth/email-verification/resend') {
+              expect(jsonDecode(request.body), credentials);
+              return http.Response('{"message":"accepted"}', 202);
+            }
+            if (path == '/v1/auth/email-verification/confirm') {
+              expect(jsonDecode(request.body), {...credentials, 'token': code});
+              return http.Response(jsonEncode(syntheticSession()), 200);
+            }
+            fail('Unexpected request: ${request.url}');
+          }),
+        ),
+        secrets: MemorySecrets(),
+        storeForOwner: (_) async => FakeStore(),
+      );
+      await tester.pumpWidget(KhotwaApp(auth: auth));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(0), credentials['email']!);
+      await tester.enterText(
+        find.byType(TextField).at(1),
+        credentials['password']!,
+      );
+      await tester.tap(find.text('إنشاء حساب جديد'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('إنشاء الحساب'));
+      await tester.pumpAndSettle();
+      expect(find.text('تأكيد البريد الإلكتروني'), findsOneWidget);
+      expect(auth.signedIn, isFalse);
+      await tester.tap(find.text('إعادة إرسال رمز التأكيد'));
+      await tester.pumpAndSettle();
+      expect(auth.signedIn, isFalse);
+      await tester.enterText(find.byType(TextField).at(2), code);
+      await tester.tap(find.text('تأكيد البريد'));
+      await tester.pumpAndSettle();
+      expect(auth.signedIn, isTrue);
+      expect(requests, [
+        '/v1/auth/register',
+        '/v1/auth/email-verification/resend',
+        '/v1/auth/email-verification/confirm',
+      ]);
+    },
+  );
+
   test('a deadline aborts the outstanding native request', () async {
     final client = AbortProbeClient();
     final api = ApiClient(baseUrl: 'https://example.test', client: client);

@@ -205,6 +205,7 @@ class AuthState extends ChangeNotifier {
     required String password,
     required bool register,
     String? googleToken,
+    String? emailVerificationCode,
   }) async {
     if (busy) {
       return;
@@ -218,18 +219,31 @@ class AuthState extends ChangeNotifier {
         'أدخل بريدًا صحيحًا وكلمة مرور من 12 إلى 128 حرفًا.',
       );
     }
+    if (emailVerificationCode != null &&
+        !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(emailVerificationCode.trim())) {
+      throw const ApiException(
+        'validation',
+        'الصقي رمز التأكيد كاملًا من رسالة البريد.',
+      );
+    }
     busy = true;
     busyMessage = 'جارٍ الاتصال… قد يستغرق ذلك نحو دقيقة.';
     error = null;
     notifyListeners();
     try {
       await api.prepareAuthentication();
-      busyMessage = register ? 'جارٍ إنشاء حسابك…' : 'جارٍ تسجيل الدخول…';
+      busyMessage = emailVerificationCode != null
+          ? 'جارٍ تأكيد البريد…'
+          : register
+          ? 'جارٍ إنشاء حسابك…'
+          : 'جارٍ تسجيل الدخول…';
       notifyListeners();
       final response = await api.request(
         'POST',
         googleToken != null
             ? '/v1/auth/google'
+            : emailVerificationCode != null
+            ? '/v1/auth/email-verification/confirm'
             : register
             ? '/v1/auth/register'
             : '/v1/auth/login',
@@ -238,8 +252,20 @@ class AuthState extends ChangeNotifier {
                 'idToken': googleToken,
                 if (password.isNotEmpty) 'password': password,
               }
-            : {'email': email.trim(), 'password': password},
+            : {
+                'email': email.trim(),
+                'password': password,
+                if (emailVerificationCode != null)
+                  'token': emailVerificationCode.trim(),
+              },
       );
+      if (register && response['verificationRequired'] == true) {
+        throw const ApiException(
+          'EMAIL_VERIFICATION_REQUIRED',
+          'تحقّقي من بريدك الإلكتروني لإكمال إنشاء الحساب.',
+          202,
+        );
+      }
       try {
         final id = (response['user'] as Map)['id'] as String;
         final deletions = await _resumeDeletions();
@@ -287,6 +313,23 @@ class AuthState extends ChangeNotifier {
     if (signedIn) {
       await records!.sync(api, token!);
     }
+  }
+
+  Future<void> resendEmailVerification(String email, String password) async {
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email.trim()) ||
+        password.length < 12 ||
+        password.length > 128) {
+      throw const ApiException(
+        'validation',
+        'أدخلي بريدًا صحيحًا وكلمة مرور من 12 إلى 128 حرفًا.',
+      );
+    }
+    await api.prepareAuthentication();
+    await api.request(
+      'POST',
+      '/v1/auth/email-verification/resend',
+      data: {'email': email.trim(), 'password': password},
+    );
   }
 
   Future<void> requestReset(String email) async {

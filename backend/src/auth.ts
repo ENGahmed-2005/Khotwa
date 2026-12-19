@@ -12,16 +12,37 @@ export interface ResetDelivery {
   /** Check SMTP availability before looking up the account, so outages do not reveal membership. */
   verifyAvailability?(): Promise<void>;
 }
+export interface EmailVerificationDelivery {
+  /** Deliver privately. Do not log or return the code in an API response. */
+  sendEmailVerification(message: { email: string; token: string; expiresAt: Date }): Promise<void>;
+}
 export type Clock = () => Date;
+
+const verificationCodeSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+const verificationCooldownMs = 60_000;
+const verificationLifetimeMs = 30 * 60_000;
+const verificationRequired = () => new ApiError(403, 'EMAIL_VERIFICATION_REQUIRED', 'أكّدي بريدك الإلكتروني لإكمال تسجيل الدخول.');
+const verificationInvalid = () => new ApiError(400, 'EMAIL_VERIFICATION_INVALID', 'تعذّر تأكيد البريد. تحقّقي من بيانات الدخول والرمز، أو اطلبي رمزًا جديدًا.');
+const verificationCleared = {
+  emailVerificationPending: false,
+  emailVerificationTokenHash: null,
+  emailVerificationExpiresAt: null,
+  emailVerificationSentAt: null,
+} as const;
 export function publicUser(user: Pick<User, 'id' | 'email' | 'role'>) { return { id: user.id, email: user.email, role: user.role }; }
 
 export class AuthService {
-  constructor(private readonly prisma: PrismaClient, private readonly clock: Clock = () => new Date(), private readonly resetDelivery?: ResetDelivery) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly clock: Clock = () => new Date(),
+    private readonly resetDelivery?: ResetDelivery,
+    private readonly verificationDelivery?: EmailVerificationDelivery,
+  ) {}
 
   async requireUser(request: FastifyRequest): Promise<User> {
     const token = this.bearerToken(request);
     const session = await this.prisma.authSession.findUnique({ where: { tokenHash: tokenHash(token) }, include: { user: true } });
-    if (!session || session.expiresAt <= this.clock()) throw unauthorized();
+    if (!session || session.expiresAt <= this.clock() || session.user.emailVerificationPending) throw unauthorized();
     return session.user;
   }
 
@@ -31,11 +52,43 @@ export class AuthService {
     return header.slice(7);
   }
 
-  private async createSession(user: User) {
+  private async createSession(user: User, db: Prisma.TransactionClient = this.prisma) {
+    if (user.emailVerificationPending) throw verificationRequired();
     const token = newToken();
     const expiresAt = new Date(this.clock().getTime() + 7 * 24 * 60 * 60 * 1000);
-    await this.prisma.authSession.create({ data: { userId: user.id, tokenHash: tokenHash(token), expiresAt } });
+    await db.authSession.create({ data: { userId: user.id, tokenHash: tokenHash(token), expiresAt } });
     return { token, expiresAt: expiresAt.toISOString(), user: publicUser(user) };
+  }
+
+  private async sendVerification(user: Pick<User, 'id' | 'email' | 'passwordHash'>) {
+    if (!this.verificationDelivery) return;
+    const now = this.clock();
+    const token = newToken();
+    const hash = tokenHash(token);
+    const expiresAt = new Date(now.getTime() + verificationLifetimeMs);
+    // Claim this account's send window once. Concurrent resends do not send
+    // multiple messages; rotating the digest retires the previous code.
+    const changed = await this.prisma.user.updateMany({
+      where: {
+        id: user.id, passwordHash: user.passwordHash, emailVerificationPending: true,
+        OR: [
+          { emailVerificationSentAt: null },
+          { emailVerificationSentAt: { lte: new Date(now.getTime() - verificationCooldownMs) } },
+        ],
+      },
+      data: { emailVerificationTokenHash: hash, emailVerificationExpiresAt: expiresAt, emailVerificationSentAt: now },
+    });
+    if (!changed.count) return;
+    try {
+      await this.verificationDelivery.sendEmailVerification({ email: user.email, token, expiresAt });
+    } catch {
+      // Do not log provider details or keep the undelivered code. Keep the
+      // cooldown so provider failure cannot cause unlimited resend attempts.
+      await this.prisma.user.updateMany({
+        where: { id: user.id, emailVerificationPending: true, emailVerificationTokenHash: hash },
+        data: { emailVerificationTokenHash: null, emailVerificationExpiresAt: null },
+      });
+    }
   }
 
   registerRoutes(app: FastifyInstance, authRateLimit = 15) {
@@ -44,8 +97,12 @@ export class AuthService {
       const { email, password } = credentialsSchema.parse(request.body);
       const passwordHash = await hashPassword(password);
       try {
-        const user = await this.prisma.user.create({ data: { email, passwordHash } });
-        return reply.code(201).send(await this.createSession(user));
+        const user = await this.prisma.user.create({
+          data: { email, passwordHash, emailVerificationPending: Boolean(this.verificationDelivery) },
+        });
+        if (!user.emailVerificationPending) return reply.code(201).send(await this.createSession(user));
+        await this.sendVerification(user);
+        return reply.code(202).send({ verificationRequired: true });
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ApiError(409, 'ACCOUNT_UNAVAILABLE', 'تعذر إنشاء الحساب بهذه البيانات.');
         throw error;
@@ -77,14 +134,14 @@ export class AuthService {
           throw new ApiError(401, 'INVALID_CREDENTIALS', 'كلمة المرور غير صحيحة.');
         const changed = await this.prisma.user.updateMany({
           where: { id: user.id, passwordHash: user.passwordHash, googleSubject: null },
-          data: { googleSubject },
+          data: { googleSubject, ...verificationCleared, emailVerifiedAt: user.emailVerifiedAt ?? this.clock() },
         });
         if (!changed.count) throw conflict;
-        return this.createSession(user);
+        return this.createSession({ ...user, emailVerificationPending: false });
       }
       try {
         return await this.createSession(await this.prisma.user.create({
-          data: { email, googleSubject, passwordHash: await hashPassword(password) },
+          data: { email, googleSubject, emailVerifiedAt: this.clock(), passwordHash: await hashPassword(password) },
         }));
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw conflict;
@@ -100,6 +157,35 @@ export class AuthService {
       const valid = await verifyPassword(password, user?.passwordHash ?? await dummyHash);
       if (!user || !valid) throw new ApiError(401, 'INVALID_CREDENTIALS', 'البريد أو كلمة المرور غير صحيحة.');
       return this.createSession(user);
+    });
+
+    app.post('/v1/auth/email-verification/resend', limited, async (request, reply) => {
+      const { email, password } = credentialsSchema.parse(request.body);
+      if (!this.verificationDelivery) throw new ApiError(503, 'EMAIL_VERIFICATION_UNAVAILABLE', 'خدمة إرسال رمز تأكيد البريد غير متاحة حاليًا.');
+      const user = await this.prisma.user.findUnique({ where: { email } });
+      const valid = await verifyPassword(password, user?.passwordHash ?? await dummyHash);
+      if (user?.emailVerificationPending && valid) await this.sendVerification(user);
+      return reply.code(202).send({ message: 'إن كان الحساب ينتظر تأكيد البريد، سيصلكِ رمز التأكيد.' });
+    });
+
+    app.post('/v1/auth/email-verification/confirm', limited, async (request) => {
+      const { email, password, token } = credentialsSchema.extend({ token: verificationCodeSchema }).parse(request.body);
+      const user = await this.prisma.user.findUnique({ where: { email } });
+      const valid = await verifyPassword(password, user?.passwordHash ?? await dummyHash);
+      if (!user || !valid || !user.emailVerificationPending) throw verificationInvalid();
+      return this.prisma.$transaction(async tx => {
+        const now = this.clock();
+        const consumed = await tx.user.updateMany({
+          where: {
+            id: user.id, passwordHash: user.passwordHash, emailVerificationPending: true,
+            emailVerificationTokenHash: tokenHash(token), emailVerificationExpiresAt: { gt: now },
+          },
+          data: { ...verificationCleared, emailVerifiedAt: now },
+        });
+        if (!consumed.count) throw verificationInvalid();
+        await tx.auditEvent.create({ data: { ownerId: user.id, action: 'account.email_verified' } });
+        return this.createSession({ ...user, emailVerificationPending: false }, tx);
+      });
     });
 
     app.get('/v1/auth/me', async request => ({ user: publicUser(await this.requireUser(request)) }));
@@ -139,7 +225,10 @@ export class AuthService {
         if (!reset || reset.usedAt || reset.expiresAt <= now) throw new ApiError(400, 'RESET_INVALID', 'رابط الاستعادة غير صالح أو انتهت مدته.');
         const consumed = await tx.passwordReset.updateMany({ where: { id: reset.id, usedAt: null, expiresAt: { gt: now } }, data: { usedAt: now } });
         if (consumed.count !== 1) throw new ApiError(400, 'RESET_INVALID', 'رابط الاستعادة غير صالح أو انتهت مدته.');
-        await tx.user.update({ where: { id: reset.userId }, data: { passwordHash } });
+        await tx.user.update({
+          where: { id: reset.userId },
+          data: { passwordHash, emailVerificationTokenHash: null, emailVerificationExpiresAt: null, emailVerificationSentAt: null },
+        });
         await tx.authSession.deleteMany({ where: { userId: reset.userId } });
         await tx.passwordReset.updateMany({ where: { userId: reset.userId, usedAt: null }, data: { usedAt: now } });
         await tx.auditEvent.create({ data: { ownerId: reset.userId, action: 'account.password_reset' } });

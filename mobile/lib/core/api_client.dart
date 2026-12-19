@@ -157,6 +157,12 @@ class ApiClient {
         'GOOGLE_CONFLICT' =>
           'تعذّر ربط هذا الحساب. استخدمي البريد وكلمة مرور خطوة.',
         'GOOGLE_DISABLED' => 'دخول Google غير متاح حاليًا. استخدمي البريد.',
+        'EMAIL_VERIFICATION_REQUIRED' =>
+          'أكّدي بريدك الإلكتروني لإكمال تسجيل الدخول.',
+        'EMAIL_VERIFICATION_INVALID' =>
+          'تعذّر تأكيد البريد. تحقّقي من كلمة المرور والرمز أو اطلبي رمزًا جديدًا.',
+        'EMAIL_VERIFICATION_UNAVAILABLE' =>
+          'خدمة إرسال رمز تأكيد البريد غير متاحة حاليًا.',
         'RESET_INVALID' =>
           'الرمز غير صحيح أو انتهت صلاحيته. اطلبي رمزًا جديدًا.',
         'RESET_DELIVERY_UNAVAILABLE' =>

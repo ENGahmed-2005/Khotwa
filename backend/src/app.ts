@@ -3,7 +3,7 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import type { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
-import { AuthService, type Clock, type ResetDelivery } from './auth.js';
+import { AuthService, type Clock, type EmailVerificationDelivery, type ResetDelivery } from './auth.js';
 import { PayloadCipher } from './crypto.js';
 import { ApiError } from './errors.js';
 import { RecordStore } from './records.js';
@@ -24,6 +24,7 @@ export interface AppOptions {
   prisma: PrismaClient;
   storageKey: Buffer;
   resetDelivery?: ResetDelivery;
+  verificationDelivery?: EmailVerificationDelivery;
   clock?: Clock;
   authRateLimit?: number;
   globalRateLimit?: number;
@@ -39,7 +40,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(rateLimit, { max: options.globalRateLimit ?? 120, timeWindow: '1 minute',
     errorResponseBuilder: () => new ApiError(429, 'RATE_LIMITED', 'محاولات كثيرة؛ انتظر قليلًا ثم أعد المحاولة.'),
   });
-  const auth = new AuthService(options.prisma, options.clock, options.resetDelivery);
+  const auth = new AuthService(options.prisma, options.clock, options.resetDelivery, options.verificationDelivery);
   const records = new RecordStore(options.prisma, new PayloadCipher(options.storageKey), options.clock);
   auth.registerRoutes(app, options.authRateLimit);
 
