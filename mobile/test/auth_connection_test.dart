@@ -147,6 +147,10 @@ void main() {
               expect(jsonDecode(request.body), {...credentials, 'token': code});
               return http.Response(jsonEncode(syntheticSession()), 200);
             }
+            if (path == '/v1/sync/pull') {
+              expect(request.method, 'GET');
+              return http.Response('{"records":[]}', 200);
+            }
             fail('Unexpected request: ${request.url}');
           }),
         ),
@@ -172,6 +176,10 @@ void main() {
       await tester.tap(find.text('إعادة إرسال رمز التأكيد'));
       await tester.pumpAndSettle();
       expect(auth.signedIn, isFalse);
+      expect(requests, [
+        '/v1/auth/register',
+        '/v1/auth/email-verification/resend',
+      ]);
       await tester.enterText(find.byType(TextField).at(2), code);
       await tester.tap(find.text('تأكيد البريد'));
       await tester.pumpAndSettle();
@@ -180,6 +188,7 @@ void main() {
         '/v1/auth/register',
         '/v1/auth/email-verification/resend',
         '/v1/auth/email-verification/confirm',
+        '/v1/sync/pull',
       ]);
     },
   );
