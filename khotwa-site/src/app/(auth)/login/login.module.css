@@ -1,0 +1,36 @@
+.shell{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);min-height:100dvh;background:#fffdf8}
+.main{display:grid;grid-template-rows:auto 1fr auto;min-width:0;padding:clamp(1.2rem,4vw,3.5rem)}
+.header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.9rem}.header>a:last-child,.footer{color:var(--muted);font-size:.89rem}.header>a:last-child{text-decoration:underline;text-underline-offset:.3em}
+.formCard{width:min(100%,29rem);align-self:center;justify-self:center;min-width:0;padding-block:clamp(1.75rem,5vh,4rem)}.formCard h1{margin:0 0 .42rem;font-size:clamp(1.95rem,4vw,2.7rem);line-height:1.2}.formCard :global(.fields){margin-top:1.55rem;gap:1rem}.formCard :global(.fields input){background:#fff;border-color:#a1b3af;min-height:3rem}.formCard :global(.notice){border:1px solid #eccc8d}
+.side{display:grid;place-items:center;background:#112c48;color:#fff8e6;min-width:0;padding:clamp(2rem,6vw,5rem)}
+.sideInner{max-width:29rem}.side p{font-weight:800;color:#ffe09c;margin:0}.side h2{font-size:clamp(2.1rem,4vw,3.3rem);line-height:1.3;margin:.6rem 0 1.8rem}.side ul{list-style:none;padding:0;display:grid;gap:.8rem}.side li{display:flex;align-items:center;gap:.7rem;border-top:1px solid #ffffff40;padding:1rem 0}.side svg{color:#f4c572;flex:none}.side small{display:block;margin-top:1.4rem;color:#fff0d0}
+@media(max-width:800px){.shell{grid-template-columns:1fr}.side{display:none}.main{min-height:100dvh}}
+
+.shell { --teal:#112c48; --ink:#112c48; }
+.formCard :global(.fields .primary) { min-height:50px; background:#112c48; color:white; }
+.formCard :global(.fields .primary:hover) { background:#214768; }
+.formCard :global(.account-field) { display:grid; gap:.35rem; min-width:0; }
+.formCard :global(.account-input) { position:relative; min-width:0; }
+.formCard :global(.account-input input) { width:100%; font-size:1rem; font-weight:400; }
+.formCard :global(.account-input input[name=password]) { padding-right:3.25rem; }
+.formCard :global(.reveal) { display:grid; place-items:center; position:absolute; right:2px; top:50%; transform:translateY(-50%); width:44px; height:44px; border:0; background:transparent; color:#112c48; font-size:1.28rem; }
+.formCard :global(.input-error) { color:#952816; font-size:.88rem; }
+.formCard :global(.input-hint) { color:#395867; font-size:.88rem; }
+.formCard :global(.fields input[aria-invalid=true]) { border-color:#ad3c22; }
+.formCard :global(.fields) { grid-template-columns:minmax(0,1fr); }
+.formCard :global(.account-links a) { min-height:44px; }
+
+.shell{--teal:#08665c;--ink:#102f48;background:#fffdf8}
+.shell .side{margin:1rem 0 1rem 1rem;border-radius:1.8rem;align-items:end;position:relative;isolation:isolate;background:linear-gradient(0deg,#08263afa 0%,#0a3249e8 47%,#0d3c4640),url('/media/planning-notebook.webp') center/cover}
+.side h2{font-size:clamp(2rem,3vw,3.4rem);line-height:1.56}
+.side li{padding:.8rem 0}
+.formCard h1{line-height:1.55}
+.formCard :global(.fields .primary){background:#09685f;border-radius:.9rem;min-height:55px}
+.formCard :global(.fields .primary:hover){background:#07554f}
+.formCard :global(.fields input){min-height:54px;border-radius:.9rem;padding-inline:1rem;border-color:#b3c7c8}
+.formCard :global(.fields input:focus){outline:3px solid #09685f33;border-color:#09685f}
+.formCard :global(.account-links){display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-top:1.2rem}
+.formCard :global(.account-links a){font-weight:700;color:#075f59}
+.formCard :global(.muted){font-size:.94rem}
+.formCard :global(.eyebrow){color:#09685f}
+@media(max-width:800px){.shell .side{display:none}.main{background:linear-gradient(#e7f4ee,transparent 190px)}}
