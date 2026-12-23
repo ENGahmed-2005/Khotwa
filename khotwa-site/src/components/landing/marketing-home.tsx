@@ -5,13 +5,14 @@
  */
 import Link from "next/link";
 import { FiArrowLeft, FiChevronDown } from "react-icons/fi";
+import { LearningExamples } from "./learning-examples";
 import { ReadingBackdrop } from "./reading-backdrop";
 import { Brand } from "@/components/shared/brand";
 import { workflow } from "@/lib/site";
 import styles from "./marketing-home.module.css";
 
 const navigation = [
-  { href: "#example", label: "مثال تعليمي" },
+  { href: "#example", label: "صعوبات التعلّم" },
   { href: "#workflow", label: "كيف يعمل؟" },
   { href: "#workshop", label: "من الورشة" },
   { href: "#faq", label: "أسئلة شائعة" },
@@ -21,6 +22,10 @@ const questions = [
   {
     question: "لمن صُمّم «خطوة»؟",
     answer: "لمعلّمي ومختصي التربية الخاصة المخوّلين بتوثيق التقييم وإعداد خطط الدعم ومتابعة نتائج الجلسات.",
+  },
+  {
+    question: "أين أقرأ أكثر عن صعوبات التعلّم؟",
+    answer: <>للتعرّف على أنواع صعوبات التعلّم وأمثلتها، راجع <a className={styles.source} href="https://www.nichd.nih.gov/health/topics/learning/conditioninfo" target="_blank" rel="noopener noreferrer">دليل المعهد الوطني لصحة الطفل والتنمية البشرية (بالإنجليزية)</a>.</>,
   },
   {
     question: "هل يقدّم «خطوة» تشخيصًا لصعوبات التعلّم؟",
@@ -61,11 +66,11 @@ function MarketingHero() {
     <section className={styles.hero} aria-labelledby="hero-title">
       <div className={styles.heroCopy}>
         <p className={styles.eyebrow}>مساحة عمل لمعلّمي التربية الخاصة</p>
-        <h1 id="hero-title">من تقييم الطالب<br />إلى <span>متابعة تقدّمه</span></h1>
-        <p className={styles.lead}>راجع التقييمات وخطط الدعم ونتائج الجلسات لكل طالب، من مكان واحد وباستخدام رمزه فقط.</p>
+        <h1 id="hero-title">لكلّ طالب طريقته<br />في <span>التعلّم</span></h1>
+        <p className={styles.lead}>يساعدك «خطوة» على متابعة الطلاب الذين يواجهون صعوبات في التعلّم. حدّد المهارة التي تحتاج إلى دعم، وضع خطة فردية، وتابع ما يستطيع الطالب إنجازه بنفسه.</p>
         <div className={styles.heroActions}>
-          <Link href="/login">دخول مساحة المتابعة <FiArrowLeft aria-hidden /></Link>
-          <a href="#example">شاهد مثالًا <FiChevronDown aria-hidden /></a>
+          <a href="#example">تعرّف على صعوبات التعلّم <FiChevronDown aria-hidden /></a>
+          <a href="#workflow">كيف يساعدك «خطوة»؟</a>
         </div>
 
       </div>
@@ -78,10 +83,11 @@ function LearningExample() {
   return (
     <section className={styles.example} id="example" aria-labelledby="example-title">
       <div>
-        <p className={styles.eyebrow}>مثال تعليمي توضيحي</p>
-        <h2 id="example-title">هل يقرأ الكلمة<br /> من دون مساعدة؟</h2>
-        <p className={styles.story}>في الجلسة الأولى، قرأ الطالب ثلاث كلمات من خمس بمفرده. احتاج إلى تلميح في كلمتين، فركّز المعلّم على تدريبه على قراءة الكلمة كاملة.</p>
-        <p className={styles.story}>في الجلسة التالية قرأ أربع كلمات بمفرده. بقيت كلمة واحدة يبدأ بها المعلّم اللقاء القادم.</p>
+        <p className={styles.eyebrow}>من داخل الصف</p>
+        <h2 id="example-title">ما صعوبات التعلّم؟</h2>
+        <p className={styles.story}>هي صعوبات مستمرة في اكتساب مهارات مثل القراءة أو الكتابة أو الحساب. قد يشرح الطالب فكرة بوضوح عندما يتحدّث، ثم يجد صعوبة في كتابتها.</p>
+        <p className={styles.story}>تكرار الصعوبة يستحق المتابعة. ولا يكفي خطأ واحد أو نتيجة جلسة واحدة للتشخيص.</p>
+        <LearningExamples />
       </div>
       <figure className={styles.readingPhoto}>
         <img src="/media/handout.webp" alt="يد تحمل نشرة عن صعوبات القراءة من ورشة خطوة" loading="lazy" decoding="async" />
@@ -118,8 +124,10 @@ function WorkflowSection() {
   return (
     <section className={styles.workflow} id="workflow" aria-labelledby="workflow-title">
       <div className={styles.workflowIntro}>
-        <p className={styles.eyebrow}>طريقة العمل</p>
-        <h2 id="workflow-title">من الملاحظة الأولى إلى التقرير</h2>
+        <p className={styles.eyebrow}>دور التطبيق</p>
+        <h2 id="workflow-title">كيف يساعدك «خطوة»؟</h2>
+        <p className={styles.introText}>حين تلاحظ أن الطالب يقرأ بعض الكلمات بمساعدة، ما الذي ستتابعه في اللقاء القادم؟ يجمع «خطوة» التقييم والخطة ونتائج الجلسات في ملف واحد برمز الطالب.</p>
+        <p className={styles.introText}>سجّل عملك في تطبيق الهاتف، ثم راجع السجلات المتزامنة في لوحة الويب. تبقى مراجعة الخطة واعتمادها بيد المختص.</p>
       </div>
       <ol className={styles.steps}>
         {workflow.map((step) => (

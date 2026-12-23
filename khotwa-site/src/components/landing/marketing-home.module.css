@@ -190,3 +190,14 @@
 .gallery img{aspect-ratio:16/10;object-fit:cover}
 .videoControl{display:grid;place-items:center;position:absolute;bottom:1.2rem;inset-inline-end:var(--edge);border:1px solid #ffffff9c;background:#092438c9;color:white;border-radius:50%;width:44px;height:44px}
 @media(max-width:640px){.gallery{grid-template-columns:1fr}.page .hero{padding-bottom:5.3rem}}
+
+.page .introText,.examples p{color:var(--muted);font-size:1.04rem;line-height:1.95;margin-top:1rem}
+.examples{margin-top:1.5rem}
+.fields{display:flex;gap:clamp(.8rem,2.5vw,2.5rem);border-bottom:1px solid var(--rule);flex-wrap:wrap}
+.fields button{border:none;border-bottom:3px solid transparent;padding:.5rem .15rem;min-height:48px;font-weight:700;color:var(--muted);background:none}
+.fields button[aria-pressed=true]{border-color:#b57819;color:#075f59}
+.fields button:hover{color:#075f59}
+.examples h3{margin-top:1.25rem;font-size:1.22rem;line-height:1.65}
+.examples p{margin-top:.55rem}
+.source{color:#075f59;text-decoration:underline;text-underline-offset:.25rem}
+@media(max-width:800px){.page .introText,.examples p{font-size:1rem}}
