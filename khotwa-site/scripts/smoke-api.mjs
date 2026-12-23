@@ -25,6 +25,10 @@ const upstream = createServer(async (req, res) => {
   if (!live || req.headers.authorization !== "Bearer " + fakeToken) return send(401, {});
   if (route.pathname === "/v1/auth/me") return send(200, { user: mockUser });
   if (route.pathname === "/v1/records" && route.searchParams.get("kind") === "student") return send(200, { records: [expected] });
+  if (route.pathname === "/v1/records" && route.searchParams.get("kind") === "plan") {
+    const plan = { ...expected, id: "00000000-0000-4000-8000-000000000002", kind:"plan", data: {studentId:expected.id, status:"draft", note:"omit this"} };
+    return send(200, {records:[plan, {...plan, deletedAt:"2026-12-01"}, {...plan, id:"bad-id"}]});
+  }
   if (route.pathname === "/v1/auth/logout" && req.method === "POST") { live = false; return send(204); }
   return send(404, {});
 });
@@ -69,6 +73,15 @@ try {
   assert.equal(result.records[0].id, expected.id);
   assert.deepEqual(result.records[0].data, { studentCode: "ST-A1B2C3D4" });
   assert.equal((await req("/api/records?kind=staff", { headers: { Cookie } })).status, 400);
+  const plans = await req("/api/records?kind=plan", { headers: { Cookie } });
+  assert.equal(plans.headers.get("cache-control"),"no-store");
+  assert.deepEqual((await plans.json()).records, [{
+    id:"00000000-0000-4000-8000-000000000002",kind:"plan",revision:1,
+    data:{studentId:expected.id,status:"draft"}
+  }]);
+  const workspace = await req("/workspace/assessments/initial");
+  assert.equal(workspace.status,200);
+  assert.match(await workspace.text(),/src="\/assets\/index-.*?\.js"/);
   const logout = await req("/api/auth/logout", { method: "POST", headers: { Cookie, Origin: origin } });
   assert.equal(logout.status, 204);
   assert.equal((await req("/api/auth/me", { headers: { Cookie } })).status, 401);
