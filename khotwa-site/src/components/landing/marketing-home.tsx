@@ -4,7 +4,7 @@
  * See COMPONENT-SOURCES.md. The editorial and reading-card design is original.
  */
 import Link from "next/link";
-import { FiArrowLeft, FiChevronDown } from "react-icons/fi";
+import { FiArrowLeft, FiChevronDown, FiBookOpen, FiClipboard, FiEdit3, FiBarChart2, FiPlus, FiFeather } from "react-icons/fi";
 import { LearningExamples } from "./learning-examples";
 import { ReadingBackdrop } from "./reading-backdrop";
 import { Brand } from "@/components/shared/brand";
@@ -65,18 +65,44 @@ function MarketingHero() {
   return (
     <section className={styles.hero} aria-labelledby="hero-title">
       <div className={styles.heroCopy}>
-        <p className={styles.eyebrow}>مساحة عمل لمعلّمي التربية الخاصة</p>
-        <h1 id="hero-title">لكلّ طالب طريقته<br />في <span>التعلّم</span></h1>
-        <p className={styles.lead}>يساعدك «خطوة» على متابعة الطلاب الذين يواجهون صعوبات في التعلّم. حدّد المهارة التي تحتاج إلى دعم، وضع خطة فردية، وتابع ما يستطيع الطالب إنجازه بنفسه.</p>
+        <p className={styles.eyebrow}><FiFeather aria-hidden /> لمعلّمي ومختصّي التربية الخاصة</p>
+        <h1 id="hero-title">لكلّ طالبٍ طريقته<br /><span>في التعلّم
+          <svg viewBox="0 0 310 22" fill="none" aria-hidden="true"><path d="M4 18Q108 -5 302 11Q180 5 97 19" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+        </span></h1>
+        <p className={styles.lead}>مع «خطوة»، حوّل ملاحظاتك عن صعوبات التعلّم إلى خطة دعم فردية، وتابع تقدّم كل طالب من جلسة إلى أخرى.</p>
         <div className={styles.heroActions}>
-          <a href="#example">تعرّف على صعوبات التعلّم <FiChevronDown aria-hidden /></a>
-          <a href="#workflow">كيف يساعدك «خطوة»؟</a>
+          <a href="#workflow">اكتشف كيف يعمل <FiArrowLeft aria-hidden /></a>
+          <a href="#example">صعوبات التعلّم <FiChevronDown aria-hidden /></a>
         </div>
 
       </div>
-      <ReadingBackdrop />
+      <div className={styles.film}>
+        <ReadingBackdrop />
+        <svg className={styles.rays} viewBox="0 0 82 78" fill="none" aria-hidden="true">
+          <path d="M20 63 4 52M36 45 13 13M57 34 53 4" stroke="currentColor" strokeWidth="7" strokeLinecap="round"/>
+        </svg>
+        <svg className={styles.flight} viewBox="0 0 300 124" fill="none" aria-hidden="true">
+          <path d="M8 40C55 93 157 125 169 78C176 48 138 46 144 74C150 104 218 85 240 48" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeDasharray="5 8"/>
+          <path d="m220 27 73-20-29 68-14-29z" fill="#ffca68" stroke="#143937" strokeWidth="3" strokeLinejoin="round"/>
+          <path d="m293 7-43 39-4 18 12-6" stroke="#143937" strokeWidth="3" strokeLinejoin="round"/>
+        </svg>
+      </div>
     </section>
   );
+}
+
+const stages = [
+  {icon: FiClipboard, label: "تقييم المهارات", detail: "ما الذي ينجزه الطالب بمفرده؟"},
+  {icon: FiEdit3, label: "خطة فردية", detail: "ما الهدف الذي سيعمل عليه؟"},
+  {icon: FiBookOpen, label: "جلسات المتابعة", detail: "متى يحتاج إلى مساعدة؟"},
+  {icon: FiBarChart2, label: "تقارير التقدّم", detail: "ما الذي تغيّر مع الوقت؟"},
+];
+
+function Journey() {
+  return <ol className={styles.journey} aria-label="مسار الطالب في خطوة">
+    {stages.map(({icon: Icon, label, detail}) =>
+      <li key={label}><Icon aria-hidden /><div><strong>{label}</strong><p>{detail}</p></div></li>)}
+  </ol>;
 }
 
 function LearningExample() {
@@ -148,7 +174,7 @@ function MarketingFaq() {
       <div className={styles.accordion}>
         {questions.map(({ question, answer }) => (
           <details key={question}>
-            <summary>{question}<FiChevronDown aria-hidden="true" /></summary>
+            <summary>{question}<FiPlus aria-hidden="true" /></summary>
             <p>{answer}</p>
           </details>
         ))}
@@ -160,7 +186,7 @@ function MarketingFaq() {
 function MarketingFooter() {
   return (
     <footer className={styles.footer}>
-      <div className={`shell ${styles.footerInner}`}>
+      <div className={styles.footerInner}>
         <Brand />
         <p>أداة لمساندة العمل المهني، وليست للتشخيص.</p>
         <nav aria-label="روابط التذييل"><NavigationLinks /></nav>
@@ -176,6 +202,7 @@ export function MarketingHome() {
       <MarketingNavbar />
       <main id="main">
         <MarketingHero />
+        <Journey />
         <LearningExample />
         <WorkflowSection />
         <WorkshopSection />
